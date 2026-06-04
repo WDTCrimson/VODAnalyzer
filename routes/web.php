@@ -1,0 +1,31 @@
+<?php
+
+use App\Http\Controllers\AnnotationController;
+use App\Http\Controllers\PlayerController;
+use App\Http\Controllers\ReviewController;
+use App\Http\Controllers\ReviewSessionController;
+use App\Http\Controllers\TimestampController;
+use App\Http\Controllers\VodController;
+use Illuminate\Support\Facades\Route;
+
+Route::inertia('/', 'welcome')->name('home');
+
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('dashboard', [VodController::class, 'index'])->name('dashboard');
+    Route::get('vods', [VodController::class, 'index'])->name('vods.index');
+    Route::post('vods', [VodController::class, 'store'])->name('vods.store');
+    Route::get('vods/{vod}', [ReviewController::class, 'show'])->name('vods.show');
+
+    Route::post('players', [PlayerController::class, 'store'])->name('players.store');
+    Route::post('review-sessions', [ReviewSessionController::class, 'store'])->name('review-sessions.store');
+
+    Route::post('vods/{vod}/timestamps', [TimestampController::class, 'store'])->name('vods.timestamps.store');
+    Route::patch('vods/{vod}/timestamps/{timestamp}', [TimestampController::class, 'update'])->name('vods.timestamps.update');
+    Route::delete('vods/{vod}/timestamps/{timestamp}', [TimestampController::class, 'destroy'])->name('vods.timestamps.destroy');
+
+    Route::post('vods/{vod}/annotations', [AnnotationController::class, 'store'])->name('vods.annotations.store');
+    Route::patch('vods/{vod}/annotations/{annotation}', [AnnotationController::class, 'update'])->name('vods.annotations.update');
+    Route::delete('vods/{vod}/annotations/{annotation}', [AnnotationController::class, 'destroy'])->name('vods.annotations.destroy');
+});
+
+require __DIR__.'/settings.php';

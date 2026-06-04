@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\GameAsset;
+use App\Models\Vod;
+use App\Support\Vod\YouTubeUrl;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class ReviewController extends Controller
+{
+    public function show(Request $request, Vod $vod): Response
+    {
+        $this->authorizeAccess($request, $vod);
+
+        $vod->update(['last_reviewed_at' => now()]);
+
+        return Inertia::render('vods/show', [
+            'vod' => [
+                'id' => $vod->id,
+                'title' => $vod->title,
+                'game' => $vod->game,
+                'source_type' => $vod->source_type,
+                'status' => $vod->status,
+                'duration_seconds' => $vod->duration_seconds ? (float) $vod->duration_seconds : null,
+                'media_url' => $vod->media_url,
+                'embed_url' => $vod->external_id ? YouTubeUrl::embedUrl($vod->external_id, $vod->metadata['youtube_start_seconds'] ?? null) : null,
+                'external_id' => $vod->external_id,
+                'external_url' => $vod->external_url,
+                'thumbnail_url' => $vod->thumbnail_url,
+                'metadata' => $vod->metadata,
+                'player' => $vod->player,
+                'review_session' => $vod->reviewSession,
+            ],
+            'timestamps' => $vod->timestamps()
+                ->with('annotations')
+                ->get()
+                ->map(fn ($timestamp) => [
+                    'id' => $timestamp->id,
+                    'label' => $timestamp->label,
+                    'notes' => $timestamp->notes,
+                    'time_seconds' => (float) $timestamp->time_seconds,
+                    'tags' => $timestamp->tags ?? [],
+                    'color' => $timestamp->color,
+                    'annotations' => $timestamp->annotations->map(fn ($annotation) => [
+                        'id' => $annotation->id,
+                        'type' => $annotation->type,
+                        'frame_time_seconds' => $annotation->frame_time_seconds ? (float) $annotation->frame_time_seconds : null,
+                        'payload' => $annotation->payload,
+                    ]),
+                ]),
+            'loLAssets' => [
+                'champions' => $this->assets('champion'),
+                'summonerSpells' => $this->assets('summoner_spell'),
+                'maps' => $this->assets('map'),
+            ],
+        ]);
+    }
+
+    private function authorizeAccess(Request $request, Vod $vod): void
+    {
+        $user = $request->user();
+        $isOwner = $vod->user_id === $user->id;
+        $isMember = $vod->review_session_id
+            ? $user->reviewSessionsAsMember()->whereKey($vod->review_session_id)->exists()
+            : false;
+
+        abort_unless($isOwner || $isMember, 403);
+    }
+
+    private function assets(string $type): array
+    {
+        return GameAsset::where('game', 'league_of_legends')
+            ->where('type', $type)
+            ->latest('version')
+            ->orderBy('name')
+            ->limit($type === 'champion' ? 40 : 24)
+            ->get()
+            ->map(fn (GameAsset $asset) => [
+                'id' => $asset->id,
+                'name' => $asset->name,
+                'slug' => $asset->slug,
+                'version' => $asset->version,
+                'image_url' => $asset->image_url,
+                'data' => $asset->data,
+            ])
+            ->all();
+    }
+}
