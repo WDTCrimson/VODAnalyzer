@@ -24,8 +24,9 @@ class VodController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
+        $page = $request->route()->getName() === 'dashboard' ? 'dashboard' : 'vods/index';
 
-        return Inertia::render('vods/index', [
+        return Inertia::render($page, [
             'players' => $user->players()
                 ->withCount('vods')
                 ->orderBy('name')

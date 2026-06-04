@@ -1,34 +1,15 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import {
-    CalendarClock,
     Download,
     FileVideo,
     Play,
     Plus,
     Search,
-    UserRound,
     Youtube,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
+import { StudioNav } from '@/components/studio-nav';
 import type { Player, ReviewSession, VodSummary } from '@/types';
 
 type Props = {
@@ -38,11 +19,19 @@ type Props = {
     latestLeagueVersion?: string | null;
 };
 
-const sourceLabels = {
-    local: 'Local file',
-    youtube_embed: 'YouTube embed',
-    youtube_download: 'YouTube download',
+const sourceIcons: Record<string, React.ReactNode> = {
+    local: <FileVideo className="size-3.5" />,
+    youtube_embed: <Youtube className="size-3.5" />,
+    youtube_download: <Download className="size-3.5" />,
 };
+
+const sourceAccents: Record<string, string> = {
+    local: '47,214,166',
+    youtube_embed: '59,182,247',
+    youtube_download: '255,177,61',
+};
+
+const filters = ['All', 'Ready', 'Processing', 'YouTube', 'Uploads'];
 
 export default function VodIndex({
     players,
@@ -51,7 +40,7 @@ export default function VodIndex({
     latestLeagueVersion,
 }: Props) {
     const [query, setQuery] = useState('');
-    const [playerFilter, setPlayerFilter] = useState('all');
+    const [activeFilter, setActiveFilter] = useState('All');
     const form = useForm<{
         title: string;
         source_type: 'local' | 'youtube_embed' | 'youtube_download';
@@ -83,17 +72,24 @@ export default function VodIndex({
                 .some((value) =>
                     value?.toLowerCase().includes(query.toLowerCase()),
                 );
-            const matchesPlayer =
-                playerFilter === 'all' ||
-                String(vod.player?.id ?? '') === playerFilter;
 
-            return matchesQuery && matchesPlayer;
+            let matchesFilter = true;
+            if (activeFilter === 'Ready') matchesFilter = vod.status === 'ready';
+            else if (activeFilter === 'Processing')
+                matchesFilter = vod.status === 'processing';
+            else if (activeFilter === 'YouTube')
+                matchesFilter =
+                    vod.source_type === 'youtube_embed' ||
+                    vod.source_type === 'youtube_download';
+            else if (activeFilter === 'Uploads')
+                matchesFilter = vod.source_type === 'local';
+
+            return matchesQuery && matchesFilter;
         });
-    }, [playerFilter, query, vods]);
+    }, [activeFilter, query, vods]);
 
     function submit(event: FormEvent) {
         event.preventDefault();
-
         form.transform((data) => ({
             title: data.title,
             source_type: data.source_type,
@@ -105,7 +101,6 @@ export default function VodIndex({
                 ? { video: data.video }
                 : { youtube_url: data.youtube_url }),
         }));
-
         form.post('/vods', {
             forceFormData: form.data.source_type === 'local',
             preserveScroll: true,
@@ -115,314 +110,395 @@ export default function VodIndex({
     return (
         <>
             <Head title="VOD Library" />
-            <main className="flex h-full min-h-screen flex-col gap-4 p-4">
-                <section className="grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
-                    <Card className="rounded-lg">
-                        <CardHeader>
-                            <CardTitle>Import VOD</CardTitle>
-                            <CardDescription>
-                                Upload a file or attach a YouTube VOD to your
-                                review library.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <form className="grid gap-4" onSubmit={submit}>
-                                <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
+            <div className="relative flex h-screen flex-col overflow-hidden bg-[#0c0b0f]">
+                <StudioNav active="library" />
+
+                <div className="relative z-[1] flex-1 min-h-0 overflow-auto">
+                    <div className="p-7">
+                        <div className="flex items-end gap-5 mb-4">
+                            <div>
+                                <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#fb2c4d]">
+                                    Your library
+                                </span>
+                                <h1 className="mt-2 font-display text-[32px] font-bold leading-none text-[#f4f1f7] whitespace-nowrap">
+                                    VOD Library
+                                </h1>
+                                <p className="mt-2 text-[13px] text-[#a8a2b6]">
+                                    {vods.length} VODs · {players.length}{' '}
+                                    players · League assets{' '}
+                                    {latestLeagueVersion ?? 'not synced'}
+                                </p>
+                            </div>
+                            <div className="ml-auto flex items-center gap-2">
+                                {filters.map((f) => (
+                                    <button
+                                        key={f}
+                                        type="button"
+                                        onClick={() => setActiveFilter(f)}
+                                        className={`rounded-full px-3.5 py-1.5 text-[12.5px] font-medium whitespace-nowrap transition-colors ${
+                                            activeFilter === f
+                                                ? 'bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white'
+                                                : 'border border-white/[0.08] bg-[#15131b] text-[#a8a2b6] hover:text-[#f4f1f7]'
+                                        }`}
+                                    >
+                                        {f}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-[340px_1fr] gap-5">
+                            {/* Import form */}
+                            <form
+                                onSubmit={submit}
+                                className="flex flex-col gap-4 rounded-[18px] border border-white/[0.08] bg-[#15131b] p-5 h-fit"
+                            >
+                                <div>
+                                    <h2 className="text-base font-semibold text-[#f4f1f7]">
+                                        Import VOD
+                                    </h2>
+                                    <p className="mt-1 text-[13px] text-[#a8a2b6]">
+                                        Upload a file or attach a YouTube VOD.
+                                    </p>
+                                </div>
+
+                                <div className="rounded-lg border border-[#ffb13d]/30 bg-[#ffb13d]/10 px-3 py-2 text-[13px] text-[#ffb13d]">
                                     Large local uploads need PHP to run with a
                                     raised upload limit. The project dev command
                                     now starts PHP with a 20 GB limit.
                                 </div>
 
-                                <div className="grid gap-2">
-                                    <Label htmlFor="title">Title</Label>
-                                    <Input
-                                        id="title"
+                                <div className="grid gap-1.5">
+                                    <label className="text-[13px] font-medium text-[#f4f1f7]">
+                                        Title
+                                    </label>
+                                    <input
+                                        type="text"
                                         value={form.data.title}
-                                        onChange={(event) =>
-                                            form.setData(
-                                                'title',
-                                                event.target.value,
-                                            )
+                                        onChange={(e) =>
+                                            form.setData('title', e.target.value)
                                         }
+                                        className="h-9 rounded-xl border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
                                     />
                                     {form.errors.title && (
-                                        <p className="text-sm text-destructive">
+                                        <p className="text-[13px] text-[#fb2c4d]">
                                             {form.errors.title}
                                         </p>
                                     )}
                                 </div>
 
-                                <div className="grid gap-2">
-                                    <Label>Source</Label>
-                                    <Select
+                                <div className="grid gap-1.5">
+                                    <label className="text-[13px] font-medium text-[#f4f1f7]">
+                                        Source
+                                    </label>
+                                    <select
                                         value={form.data.source_type}
-                                        onValueChange={(value) =>
+                                        onChange={(e) =>
                                             form.setData(
                                                 'source_type',
-                                                value as typeof form.data.source_type,
+                                                e.target.value as typeof form.data.source_type,
                                             )
                                         }
+                                        className="h-9 rounded-xl border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] outline-none focus:border-[rgba(251,44,77,0.32)]"
                                     >
-                                        <SelectTrigger>
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="local">
-                                                Local file
-                                            </SelectItem>
-                                            <SelectItem value="youtube_embed">
-                                                YouTube embed
-                                            </SelectItem>
-                                            <SelectItem value="youtube_download">
-                                                YouTube download
-                                            </SelectItem>
-                                        </SelectContent>
-                                    </Select>
+                                        <option value="local">
+                                            Local file
+                                        </option>
+                                        <option value="youtube_embed">
+                                            YouTube embed
+                                        </option>
+                                        <option value="youtube_download">
+                                            YouTube download
+                                        </option>
+                                    </select>
                                 </div>
 
                                 {form.data.source_type === 'local' ? (
-                                    <div className="grid gap-2">
-                                        <Label htmlFor="video">
+                                    <div className="grid gap-1.5">
+                                        <label className="text-[13px] font-medium text-[#f4f1f7]">
                                             Video file
-                                        </Label>
-                                        <Input
-                                            id="video"
+                                        </label>
+                                        <input
                                             type="file"
                                             accept="video/*"
-                                            onChange={(event) =>
+                                            onChange={(e) =>
                                                 form.setData(
                                                     'video',
-                                                    event.target.files?.[0] ??
+                                                    e.target.files?.[0] ??
                                                         null,
                                                 )
                                             }
+                                            className="rounded-xl border border-white/[0.08] bg-[#0c0b0f] px-3 py-1.5 text-[13px] text-[#f4f1f7] outline-none focus:border-[rgba(251,44,77,0.32)]"
                                         />
                                         {form.errors.video && (
-                                            <p className="text-sm text-destructive">
+                                            <p className="text-[13px] text-[#fb2c4d]">
                                                 {form.errors.video}
                                             </p>
                                         )}
                                     </div>
                                 ) : (
-                                    <div className="grid gap-2">
-                                        <Label htmlFor="youtube_url">
+                                    <div className="grid gap-1.5">
+                                        <label className="text-[13px] font-medium text-[#f4f1f7]">
                                             YouTube URL
-                                        </Label>
-                                        <Input
-                                            id="youtube_url"
+                                        </label>
+                                        <input
+                                            type="text"
                                             value={form.data.youtube_url}
-                                            onChange={(event) =>
+                                            onChange={(e) =>
                                                 form.setData(
                                                     'youtube_url',
-                                                    event.target.value,
+                                                    e.target.value,
                                                 )
                                             }
+                                            className="h-9 rounded-xl border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
                                         />
                                         {form.errors.youtube_url && (
-                                            <p className="text-sm text-destructive">
+                                            <p className="text-[13px] text-[#fb2c4d]">
                                                 {form.errors.youtube_url}
                                             </p>
                                         )}
                                     </div>
                                 )}
 
-                                <div className="grid gap-2">
-                                    <Label>Player</Label>
-                                    <Select
-                                        value={form.data.player_id || 'new'}
-                                        onValueChange={(value) =>
+                                <div className="grid gap-1.5">
+                                    <label className="text-[13px] font-medium text-[#f4f1f7]">
+                                        Player
+                                    </label>
+                                    <select
+                                        value={
+                                            form.data.player_id || 'new'
+                                        }
+                                        onChange={(e) =>
                                             form.setData(
                                                 'player_id',
-                                                value === 'new' ? '' : value,
+                                                e.target.value === 'new'
+                                                    ? ''
+                                                    : e.target.value,
                                             )
                                         }
+                                        className="h-9 rounded-xl border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] outline-none focus:border-[rgba(251,44,77,0.32)]"
                                     >
-                                        <SelectTrigger>
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="new">
-                                                New or unassigned
-                                            </SelectItem>
-                                            {players.map((player) => (
-                                                <SelectItem
-                                                    key={player.id}
-                                                    value={String(player.id)}
-                                                >
-                                                    {player.name}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                    {!form.data.player_id && (
-                                        <Input
-                                            placeholder="New player name"
-                                            value={form.data.player_name}
-                                            onChange={(event) =>
-                                                form.setData(
-                                                    'player_name',
-                                                    event.target.value,
-                                                )
-                                            }
-                                        />
-                                    )}
-                                </div>
-
-                                <div className="grid gap-2">
-                                    <Label>Review session</Label>
-                                    <Select
-                                        value={
-                                            form.data.review_session_id ||
-                                            'none'
-                                        }
-                                        onValueChange={(value) =>
-                                            form.setData(
-                                                'review_session_id',
-                                                value === 'none' ? '' : value,
-                                            )
-                                        }
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="none">
-                                                No session
-                                            </SelectItem>
-                                            {sessions.map((session) => (
-                                                <SelectItem
-                                                    key={session.id}
-                                                    value={String(session.id)}
-                                                >
-                                                    {session.title}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-
-                                <Button
-                                    type="submit"
-                                    disabled={form.processing}
-                                >
-                                    <Plus />
-                                    Add VOD
-                                </Button>
-                            </form>
-                        </CardContent>
-                    </Card>
-
-                    <section className="flex min-w-0 flex-col gap-4">
-                        <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 md:flex-row md:items-center md:justify-between">
-                            <div>
-                                <h1 className="text-xl font-semibold">
-                                    VOD Library
-                                </h1>
-                                <p className="text-sm text-muted-foreground">
-                                    {vods.length} VODs · {players.length}{' '}
-                                    players · League assets{' '}
-                                    {latestLeagueVersion ?? 'not synced'}
-                                </p>
-                            </div>
-                            <div className="flex gap-2">
-                                <div className="relative min-w-56">
-                                    <Search className="pointer-events-none absolute top-2.5 left-2 size-4 text-muted-foreground" />
-                                    <Input
-                                        className="pl-8"
-                                        placeholder="Search VODs"
-                                        value={query}
-                                        onChange={(event) =>
-                                            setQuery(event.target.value)
-                                        }
-                                    />
-                                </div>
-                                <Select
-                                    value={playerFilter}
-                                    onValueChange={setPlayerFilter}
-                                >
-                                    <SelectTrigger className="w-44">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">
-                                            All players
-                                        </SelectItem>
+                                        <option value="new">
+                                            New or unassigned
+                                        </option>
                                         {players.map((player) => (
-                                            <SelectItem
+                                            <option
                                                 key={player.id}
                                                 value={String(player.id)}
                                             >
                                                 {player.name}
-                                            </SelectItem>
+                                            </option>
                                         ))}
-                                    </SelectContent>
-                                </Select>
+                                    </select>
+                                    {!form.data.player_id && (
+                                        <input
+                                            type="text"
+                                            placeholder="New player name"
+                                            value={form.data.player_name}
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'player_name',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            className="h-9 rounded-xl border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
+                                        />
+                                    )}
+                                </div>
+
+                                <div className="grid gap-1.5">
+                                    <label className="text-[13px] font-medium text-[#f4f1f7]">
+                                        Review session
+                                    </label>
+                                    <select
+                                        value={
+                                            form.data.review_session_id ||
+                                            'none'
+                                        }
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'review_session_id',
+                                                e.target.value === 'none'
+                                                    ? ''
+                                                    : e.target.value,
+                                            )
+                                        }
+                                        className="h-9 rounded-xl border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] outline-none focus:border-[rgba(251,44,77,0.32)]"
+                                    >
+                                        <option value="none">
+                                            No session
+                                        </option>
+                                        {sessions.map((session) => (
+                                            <option
+                                                key={session.id}
+                                                value={String(session.id)}
+                                            >
+                                                {session.title}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <button
+                                    type="submit"
+                                    disabled={form.processing}
+                                    className="mt-1 inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-4 py-2.5 text-[13px] font-semibold text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
+                                >
+                                    <Plus className="size-4" />
+                                    Add VOD
+                                </button>
+                            </form>
+
+                            {/* VOD Grid */}
+                            <div>
+                                <div className="relative mb-4">
+                                    <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-[#6f6a80]" />
+                                    <input
+                                        type="text"
+                                        placeholder="Search VODs"
+                                        value={query}
+                                        onChange={(e) =>
+                                            setQuery(e.target.value)
+                                        }
+                                        className="h-10 w-full max-w-md rounded-xl border border-white/[0.08] bg-[#15131b] pl-9 pr-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-3 gap-4">
+                                    {filteredVods.map((vod) => {
+                                        const accent =
+                                            sourceAccents[vod.source_type] ??
+                                            '251,44,77';
+                                        return (
+                                            <Link
+                                                key={vod.id}
+                                                href={`/vods/${vod.id}`}
+                                                className="group overflow-hidden rounded-[18px] border border-white/[0.08] bg-[#15131b] transition hover:border-[rgba(251,44,77,0.32)] hover:-translate-y-[3px] hover:shadow-[0_24px_50px_-22px_rgba(251,44,77,0.42)]"
+                                            >
+                                                <div
+                                                    className="relative aspect-video overflow-hidden"
+                                                    style={{
+                                                        background: `radial-gradient(120% 95% at 50% 0%, rgba(${accent},.28), #0a0810 72%)`,
+                                                    }}
+                                                >
+                                                    <div
+                                                        className="absolute inset-0 opacity-55"
+                                                        style={{
+                                                            background:
+                                                                'repeating-linear-gradient(60deg,rgba(251,44,77,.06) 0 1px,transparent 1px 42px),repeating-linear-gradient(-60deg,rgba(167,139,250,.05) 0 1px,transparent 1px 42px)',
+                                                        }}
+                                                    />
+                                                    <span
+                                                        className={`absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-wide backdrop-blur-sm ${
+                                                            vod.status ===
+                                                            'ready'
+                                                                ? 'bg-[rgba(47,214,166,0.16)] text-[#2fd6a6]'
+                                                                : 'bg-[rgba(255,177,61,0.16)] text-[#ffb13d]'
+                                                        }`}
+                                                    >
+                                                        <span
+                                                            className="size-1.5 rounded-full"
+                                                            style={{
+                                                                background:
+                                                                    vod.status ===
+                                                                    'ready'
+                                                                        ? '#2fd6a6'
+                                                                        : '#ffb13d',
+                                                            }}
+                                                        />
+                                                        {vod.status ===
+                                                        'ready'
+                                                            ? 'Ready'
+                                                            : 'Processing'}
+                                                    </span>
+                                                    <div className="absolute left-1/2 top-1/2 grid size-[46px] -translate-x-1/2 -translate-y-1/2 scale-90 place-items-center rounded-full border border-white/20 bg-[rgba(12,8,12,.6)] text-white opacity-0 transition group-hover:opacity-100 group-hover:scale-100 backdrop-blur-sm">
+                                                        <Play className="size-5" />
+                                                    </div>
+                                                    {vod.status === 'ready' ? (
+                                                        <span className="absolute right-2.5 bottom-2.5 font-mono text-[10.5px] bg-[rgba(8,6,10,.7)] text-white px-1.5 py-0.5 rounded-md">
+                                                            {formatDuration(
+                                                                vod.duration_seconds,
+                                                            )}
+                                                        </span>
+                                                    ) : (
+                                                        <div className="absolute left-3 right-3 bottom-3">
+                                                            <div className="h-1 rounded-full bg-white/[0.14] overflow-hidden">
+                                                                <div
+                                                                    className="h-full bg-[#ffb13d]"
+                                                                    style={{
+                                                                        width: '64%',
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                <div className="p-4">
+                                                    <div className="text-[14px] font-semibold leading-snug text-[#f4f1f7] line-clamp-2 min-h-[37px]">
+                                                        {vod.title}
+                                                    </div>
+                                                    <div className="mt-3 flex items-center gap-2">
+                                                        <span className="grid size-[23px] place-items-center rounded-full bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[10.5px] font-semibold text-white">
+                                                            {(
+                                                                vod.player
+                                                                    ?.name ??
+                                                                'U'
+                                                            )[0]}
+                                                        </span>
+                                                        <span className="font-mono text-[9.5px] tracking-wide text-[#a8a2b6] bg-[#1c1925] px-1.5 py-0.5 rounded-md uppercase">
+                                                            {vod.player?.name ??
+                                                                'Unassigned'}
+                                                        </span>
+                                                        <span className="ml-auto inline-flex items-center gap-1 font-mono text-[11px] text-[#6f6a80]">
+                                                            {sourceIcons[
+                                                                vod.source_type
+                                                            ] ??
+                                                                sourceIcons.local}
+                                                            {vod.timestamps_count}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </Link>
+                                        );
+                                    })}
+
+                                    {/* Import card */}
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const el =
+                                                document.getElementById(
+                                                    'import-title',
+                                                );
+                                            el?.focus();
+                                        }}
+                                        className="flex flex-col items-center justify-center rounded-[18px] border-[1.5px] border-dashed border-white/[0.08] bg-[rgba(255,255,255,0.015)] p-7 text-center transition hover:border-[rgba(251,44,77,0.32)] hover:bg-[rgba(251,44,77,0.14)]"
+                                    >
+                                        <span className="grid size-12 place-items-center rounded-[14px] bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white shadow-lg shadow-[#fb2c4d]/40">
+                                            <Plus className="size-5" />
+                                        </span>
+                                        <div className="mt-3.5 text-[15px] font-semibold text-[#f4f1f7]">
+                                            Import VOD
+                                        </div>
+                                        <div className="mt-1 text-[12.5px] text-[#6f6a80] leading-relaxed">
+                                            Drop a video file or paste a
+                                            <br />
+                                            YouTube link to start a review
+                                        </div>
+                                    </button>
+                                </div>
                             </div>
                         </div>
-
-                        <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-                            {filteredVods.map((vod) => (
-                                <Link
-                                    key={vod.id}
-                                    href={`/vods/${vod.id}`}
-                                    className="group rounded-lg border bg-card p-3 transition hover:border-primary/50"
-                                >
-                                    <div className="flex gap-3">
-                                        <div className="flex aspect-video w-40 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
-                                            {vod.thumbnail_url ? (
-                                                <img
-                                                    src={vod.thumbnail_url}
-                                                    alt=""
-                                                    className="size-full object-cover"
-                                                />
-                                            ) : vod.source_type === 'local' ? (
-                                                <FileVideo className="size-8 text-muted-foreground" />
-                                            ) : (
-                                                <Youtube className="size-8 text-muted-foreground" />
-                                            )}
-                                        </div>
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex items-start justify-between gap-2">
-                                                <h2 className="truncate font-medium group-hover:text-primary">
-                                                    {vod.title}
-                                                </h2>
-                                                <Badge
-                                                    variant={
-                                                        vod.status === 'ready'
-                                                            ? 'secondary'
-                                                            : 'outline'
-                                                    }
-                                                >
-                                                    {vod.status}
-                                                </Badge>
-                                            </div>
-                                            <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-                                                <UserRound className="size-3.5" />
-                                                {vod.player?.name ??
-                                                    'Unassigned'}
-                                            </p>
-                                            <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-                                                {vod.source_type ===
-                                                'youtube_download' ? (
-                                                    <Download className="size-3.5" />
-                                                ) : (
-                                                    <Play className="size-3.5" />
-                                                )}
-                                                {sourceLabels[vod.source_type]}
-                                            </p>
-                                            <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-                                                <CalendarClock className="size-3.5" />
-                                                {vod.timestamps_count}{' '}
-                                                timestamps
-                                            </p>
-                                        </div>
-                                    </div>
-                                </Link>
-                            ))}
-                        </div>
-                    </section>
-                </section>
-            </main>
+                    </div>
+                </div>
+            </div>
         </>
     );
+}
+
+function formatDuration(seconds?: number | null) {
+    if (!seconds) return '0:00';
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    return `${m}:${String(s).padStart(2, '0')}`;
 }

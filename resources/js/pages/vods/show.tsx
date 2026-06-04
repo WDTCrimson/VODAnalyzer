@@ -2,9 +2,13 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     ArrowLeft,
     ArrowUpRight,
+    ChevronRight,
+    Download,
     Eraser,
+    Expand,
     Map,
     Maximize2,
+    MessageSquare,
     MousePointer2,
     Pause,
     Pencil,
@@ -15,14 +19,13 @@ import {
     SkipForward,
     Timer,
     Trash2,
+    Volume2,
+    VolumeX,
+    Youtube,
+    Zap,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, PointerEvent } from 'react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import type {
     AnnotationPayload,
@@ -91,13 +94,14 @@ declare global {
 }
 
 const colors = [
-    '#ef4444',
-    '#f59e0b',
+    '#ff2d55',
+    '#ff7a00',
+    '#ffd60a',
     '#22c55e',
     '#06b6d4',
-    '#2563eb',
+    '#3b82f6',
     '#a855f7',
-    '#f8fafc',
+    '#ffffff',
 ];
 
 const lineWidths = [2, 4, 6, 8];
@@ -109,6 +113,32 @@ const laserFadeDurations = {
 };
 
 type LaserFadePreset = keyof typeof laserFadeDurations;
+
+const categoryColors: Record<string, string> = {
+    mistake: '#ff4d6a',
+    macro: '#ffb13d',
+    good: '#2fd6a6',
+    call: '#3bb6f7',
+    fight: '#a78bfa',
+};
+
+const categoryDot = (tags: string[]) => {
+    for (const tag of tags) {
+        const lower = tag.toLowerCase();
+        if (lower.includes('mistake')) return categoryColors.mistake;
+        if (lower.includes('macro')) return categoryColors.macro;
+        if (lower.includes('good')) return categoryColors.good;
+        if (lower.includes('call')) return categoryColors.call;
+        if (lower.includes('fight')) return categoryColors.fight;
+    }
+    return '#a78bfa';
+};
+
+const categoryLabel = (tags: string[]) => {
+    if (tags.length === 0) return 'Note';
+    const first = tags[0];
+    return first.charAt(0).toUpperCase() + first.slice(1);
+};
 
 function loadYouTubeApi() {
     if (window.YT?.Player) {
@@ -154,6 +184,8 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
     const [lineWidth, setLineWidth] = useState(4);
     const [laserFadePreset, setLaserFadePreset] =
         useState<LaserFadePreset>('medium');
+    const [volume, setVolume] = useState(1);
+    const [isMuted, setIsMuted] = useState(false);
     const [draftStrokes, setDraftStrokes] = useState<Stroke[]>([]);
     const [draftArrowStrokes, setDraftArrowStrokes] = useState<Stroke[]>([]);
     const [activeStroke, setActiveStroke] = useState<Stroke | null>(null);
@@ -239,17 +271,14 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
                 const endX = end.x * canvas.width;
                 const endY = end.y * canvas.height;
 
-                // The arrow head always points in the overall direction from
-                // the start of the stroke to the end. Using the local tangent
-                // (last few points) is fragile because trackpad lift-off or
-                // end-of-stroke wiggles can send the head facing backward.
-                const start = stroke[0];
-                const startX = start.x * canvas.width;
-                const startY = start.y * canvas.height;
-                const angle = Math.atan2(
-                    endY - startY,
-                    endX - startX,
-                );
+                // Use local direction near the end of the stroke for the arrow
+                // head, averaged over the last few points to avoid end-wiggle
+                // sensitivity while still following the curve.
+                const tailIndex = Math.max(0, stroke.length - 6);
+                const tail = stroke[tailIndex];
+                const tailX = tail.x * canvas.width;
+                const tailY = tail.y * canvas.height;
+                const angle = Math.atan2(endY - tailY, endX - tailX);
                 const headLength = Math.max(
                     12,
                     Math.min(32, (payload.width ?? 3) * 4),
@@ -258,7 +287,6 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
                 context.lineTo(endX, endY);
                 context.stroke();
 
-                // Filled arrow head — visually centered and sharp
                 context.beginPath();
                 context.moveTo(endX, endY);
                 context.lineTo(
@@ -289,7 +317,6 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
                 context.lineTo(endX, endY);
                 context.stroke();
 
-                // Filled arrow head
                 context.beginPath();
                 context.moveTo(endX, endY);
                 context.lineTo(
@@ -461,6 +488,17 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
     }, [playbackRate]);
 
     useEffect(() => {
+        const effectiveVolume = isMuted ? 0 : volume;
+
+        if (videoRef.current) {
+            videoRef.current.volume = effectiveVolume;
+            videoRef.current.muted = isMuted;
+        }
+
+        youtubePlayerRef.current?.setVolume(effectiveVolume * 100);
+    }, [volume, isMuted]);
+
+    useEffect(() => {
         const video = videoRef.current;
 
         if (!video) {
@@ -520,6 +558,7 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
                             }
 
                             player.setPlaybackRate(playbackRate);
+                            player.setVolume((isMuted ? 0 : volume) * 100);
                             setDuration(player.getDuration() || 0);
                             setCurrentTime(player.getCurrentTime() || 0);
                         },
@@ -538,7 +577,7 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
             youtubePlayerRef.current?.destroy();
             youtubePlayerRef.current = null;
         };
-    }, [playbackRate, vod.external_id, vod.metadata]);
+    }, [vod.external_id, vod.metadata]);
 
     useEffect(() => {
         if (!vod.external_id) {
@@ -609,7 +648,6 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
         const maps = [...loLAssets.maps].sort((a, b) => {
             const aId = Number(a.data?.mapId ?? 0);
             const bId = Number(b.data?.mapId ?? 0);
-            // Current Summoner's Rift (11) should always be first
             if (aId === 11) return -1;
             if (bId === 11) return 1;
             return a.name.localeCompare(b.name);
@@ -821,168 +859,130 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
         setActiveArrowStroke(null);
     }
 
-    const renderPlayerControls = (placement: 'inline' | 'fullscreen') => {
-        const isFullscreenPlacement = placement === 'fullscreen';
-        const buttonClass = cn(
-            'rounded p-2',
-            isFullscreenPlacement
-                ? 'text-white hover:bg-white/10'
-                : 'text-foreground hover:bg-accent',
-        );
-        const rateButtonClass = (rate: number) =>
-            cn(
-                'rounded px-2 py-1 text-xs',
-                isFullscreenPlacement
-                    ? 'text-zinc-300 hover:bg-white/10'
-                    : 'text-muted-foreground hover:bg-accent',
-                playbackRate === rate &&
-                    'bg-cyan-400 text-black hover:bg-cyan-400',
-            );
-
-        return (
-            <div
-                className={cn(
-                    isFullscreenPlacement
-                        ? 'border-t border-white/10 bg-black px-4 py-3 text-white shadow-2xl'
-                        : 'border-t bg-card px-4 py-3',
-                )}
-            >
-                <input
-                    type="range"
-                    min={0}
-                    max={Math.max(1, duration)}
-                    step={0.1}
-                    value={Math.min(currentTime, Math.max(1, duration))}
-                    onChange={(event) =>
-                        seek(Number(event.currentTarget.value))
-                    }
-                    className="mb-3 h-1 w-full accent-cyan-400"
-                    aria-label="Seek"
-                />
-                <div className="flex flex-wrap items-center gap-3">
-                    <button
-                        type="button"
-                        className={buttonClass}
-                        onClick={() => skipBy(-10)}
-                        aria-label="Back 10 seconds"
-                    >
-                        <SkipBack className="size-5" />
-                    </button>
-                    <button
-                        type="button"
-                        className={buttonClass}
-                        onClick={togglePlayback}
-                        aria-label={isPlaying ? 'Pause' : 'Play'}
-                    >
-                        {isPlaying ? (
-                            <Pause className="size-5" />
-                        ) : (
-                            <Play className="size-5" />
-                        )}
-                    </button>
-                    <button
-                        type="button"
-                        className={buttonClass}
-                        onClick={() => skipBy(10)}
-                        aria-label="Forward 10 seconds"
-                    >
-                        <SkipForward className="size-5" />
-                    </button>
-                    <span
-                        className={cn(
-                            'min-w-28 text-sm tabular-nums',
-                            isFullscreenPlacement
-                                ? 'text-zinc-300'
-                                : 'text-muted-foreground',
-                        )}
-                    >
-                        {formatTime(currentTime)} / {formatTime(duration)}
-                    </span>
-                    <div className="ml-auto flex flex-wrap items-center gap-2">
-                        {[0.5, 1, 1.5, 2].map((rate) => (
-                            <button
-                                key={rate}
-                                type="button"
-                                className={rateButtonClass(rate)}
-                                onClick={() => setPlaybackRate(rate)}
-                            >
-                                {rate}x
-                            </button>
-                        ))}
-                        <button
-                            type="button"
-                            className={cn(
-                                buttonClass,
-                                showMapOverlay &&
-                                    'bg-cyan-400 text-black hover:bg-cyan-400',
-                            )}
-                            onClick={() =>
-                                setShowMapOverlay((visible) => !visible)
-                            }
-                            aria-label={
-                                showMapOverlay
-                                    ? 'Hide map overlay'
-                                    : 'Show map overlay'
-                            }
-                        >
-                            <Map className="size-5" />
-                        </button>
-                        <button
-                            type="button"
-                            className={buttonClass}
-                            onClick={toggleFullscreen}
-                            aria-label={
-                                isFullscreen ? 'Exit fullscreen' : 'Fullscreen'
-                            }
-                        >
-                            <Maximize2 className="size-5" />
-                        </button>
-                    </div>
-                </div>
-            </div>
-        );
-    };
+    const toolButtons: { id: Tool; icon: React.ReactNode }[] = [
+        { id: 'select', icon: <MousePointer2 className="size-[18px]" /> },
+        { id: 'draw', icon: <Pencil className="size-[18px]" /> },
+        { id: 'arrow', icon: <ArrowUpRight className="size-[18px]" /> },
+        { id: 'laser', icon: <Timer className="size-[18px]" /> },
+    ];
 
     return (
         <>
             <Head title={vod.title} />
-            <main className="grid h-full min-h-screen grid-rows-[auto_minmax(0,1fr)] bg-background">
-                <header className="flex flex-col gap-3 border-b px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="flex min-w-0 items-center gap-3">
-                        <Button variant="ghost" size="icon" asChild>
-                            <Link href="/vods">
-                                <ArrowLeft />
-                            </Link>
-                        </Button>
-                        <div className="min-w-0">
-                            <h1 className="truncate text-lg font-semibold">
-                                {vod.title}
-                            </h1>
-                            <p className="text-sm text-muted-foreground">
-                                {vod.player?.name ?? 'Unassigned'} ·{' '}
-                                {vod.source_type.replace('_', ' ')} ·{' '}
-                                {vod.status}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Badge
-                            variant={
-                                hasVisualReviewSurface ? 'secondary' : 'outline'
-                            }
-                        >
-                            {hasVisualReviewSurface
-                                ? 'Review overlay ready'
-                                : 'External or processing'}
-                        </Badge>
-                    </div>
-                </header>
+            <div className="relative flex h-screen flex-col overflow-hidden bg-[#0c0b0f]">
+                {/* Glow background */}
+                <div
+                    className="pointer-events-none absolute inset-0 z-0"
+                    style={{
+                        background:
+                            'radial-gradient(78% 52% at 86% -10%, rgba(251,44,77,.20), transparent 60%), radial-gradient(60% 45% at 2% 110%, rgba(167,139,250,.07), transparent 60%)',
+                    }}
+                />
 
-                <section className="grid min-h-0 gap-4 p-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-                    <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-3">
+                {/* Top bar */}
+                <div className="relative z-10 flex items-center gap-4 px-7 py-4">
+                    <Link
+                        href="/vods"
+                        className="flex items-center gap-2.5"
+                    >
+                        <span className="flex size-7.5 items-center justify-center rounded-lg bg-gradient-to-br from-[#ff5d75] to-[#fb2c4d] text-white shadow-lg shadow-[#fb2c4d]/45">
+                            <Zap className="size-4" />
+                        </span>
+                        <span className="text-[15px] font-semibold text-[#f4f1f7]">
+                            VOD<span className="text-[#fb2c4d]">Analyzer</span>
+                        </span>
+                    </Link>
+                    <div className="ml-1.5 flex items-center gap-2 text-[13px] text-[#6f6a80]">
+                        Library <ChevronRight className="size-3.5" />
+                        <span className="font-medium text-[#f4f1f7]">
+                            {vod.title}
+                        </span>
+                    </div>
+                    <div className="ml-auto flex items-center">
+                        <div className="flex -space-x-2">
+                            <span className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white">
+                                KH
+                            </span>
+                            <span className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-gradient-to-br from-[#9bd9ff] to-[#3bb6f7] text-[11px] font-semibold text-white">
+                                R
+                            </span>
+                            <span className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-gradient-to-br from-[#ffe0a3] to-[#ffb13d] text-[11px] font-semibold text-white">
+                                K
+                            </span>
+                            <span className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-[#221e2c] text-[11px] font-semibold text-[#a8a2b6]">
+                                +3
+                            </span>
+                        </div>
+                        <button className="ml-3.5 inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[rgba(255,255,255,0.03)] px-4 py-2 text-[13px] font-medium text-[#f4f1f7] hover:bg-[rgba(255,255,255,0.06)]">
+                            <Download className="size-4" />
+                            Export
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const el =
+                                    document.getElementById('compose-input');
+                                el?.focus();
+                            }}
+                            className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-4 py-2 text-[13px] font-semibold text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d]"
+                        >
+                            <Plus className="size-4" />
+                            Add note
+                        </button>
+                    </div>
+                </div>
+
+                {/* Main body */}
+                <div className="relative z-[1] grid min-h-0 flex-1 grid-cols-[1fr_400px] gap-6 px-7 pb-6">
+                    {/* Left: video area */}
+                    <div className="flex min-w-0 flex-col">
+                        <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#fb2c4d]">
+                            Review Session · {timestamps.length} notes
+                        </span>
+                        <h1 className="mt-2 font-display text-[34px] font-bold leading-tight text-[#f4f1f7] whitespace-nowrap">
+                            {vod.title}
+                        </h1>
+                        <div className="mt-3.5 flex flex-wrap items-center gap-3.5">
+                            <span className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-[rgba(255,255,255,0.03)] py-1 pr-3.5 pl-1 text-[13px] font-medium text-[#f4f1f7]">
+                                <span className="grid size-6 place-items-center rounded-full bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white">
+                                    {(vod.player?.name ?? 'U')[0]}
+                                </span>
+                                {vod.player?.name ?? 'Unassigned'}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 text-[13px] text-[#a8a2b6]">
+                                {vod.source_type.includes('youtube') ? (
+                                    <Youtube className="size-4" />
+                                ) : (
+                                    <Play className="size-4" />
+                                )}
+                                {vod.source_type.replace('_', ' ')}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 text-[13px] text-[#a8a2b6]">
+                                <Timer className="size-4" />
+                                {formatTime(duration)}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 text-[13px] text-[#a8a2b6]">
+                                <span
+                                    className="size-1.5 rounded-full"
+                                    style={{
+                                        background:
+                                            vod.status === 'ready'
+                                                ? '#2fd6a6'
+                                                : '#ffb13d',
+                                    }}
+                                />
+                                {vod.status === 'ready' ? 'Ready' : vod.status}
+                            </span>
+                        </div>
+
+                        {/* Video screen */}
                         <div
                             ref={reviewSurfaceRef}
-                            className="fullscreen:flex fullscreen:h-screen fullscreen:w-screen fullscreen:flex-col fullscreen:rounded-none fullscreen:border-0 fullscreen:bg-black overflow-hidden rounded-lg border bg-card shadow-sm"
+                            className="fullscreen:flex fullscreen:h-screen fullscreen:w-screen fullscreen:flex-col fullscreen:rounded-none fullscreen:border-0 fullscreen:bg-black relative mt-5 overflow-hidden rounded-[22px] border border-white/[0.08]"
+                            style={{
+                                boxShadow:
+                                    '0 0 0 1px rgba(251,44,77,.10), 0 30px 80px -20px rgba(251,44,77,.32), 0 20px 50px rgba(0,0,0,.6)',
+                            }}
                         >
                             <div className="group fullscreen:min-h-0 fullscreen:flex-1 fullscreen:aspect-auto relative flex aspect-video w-full items-center justify-center overflow-hidden bg-black">
                                 {vod.media_url && vod.status === 'ready' ? (
@@ -1033,16 +1033,18 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
                                         />
                                     </>
                                 ) : (
-                                    <div className="text-center text-sm text-muted-foreground">
+                                    <div className="text-center text-sm text-[#a8a2b6]">
                                         This VOD is {vod.status}. Downloaded
                                         media will appear here when import
                                         finishes.
                                     </div>
                                 )}
+
                                 {showMapOverlay && hasVisualReviewSurface && (
                                     <div className="pointer-events-none absolute inset-0 z-[9] flex items-center justify-center bg-black/30 p-6">
                                         <div className="aspect-square h-[min(72vh,72vw)] max-h-[680px] rounded-lg border border-white/25 bg-zinc-950/85 p-4 shadow-2xl backdrop-blur">
-                                            {sortedAssets.maps[0]?.image_url ? (
+                                            {sortedAssets.maps[0]
+                                                ?.image_url ? (
                                                 <img
                                                     src={
                                                         sortedAssets.maps[0]
@@ -1062,456 +1064,555 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
                                                     <div className="absolute inset-0 flex items-center justify-center bg-black/10 text-center text-sm font-medium text-zinc-100">
                                                         {sortedAssets.maps[0]
                                                             ?.name ??
-                                                            'Summoner’s Rift'}
+                                                            "Summoner's Rift"}
                                                     </div>
                                                 </div>
                                             )}
                                         </div>
                                     </div>
                                 )}
+
+                                {/* Floating tool pill */}
+                                {!isFullscreen && hasVisualReviewSurface && (
+                                    <div className="absolute left-1/2 bottom-[84px] z-20 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-white/[0.12] bg-[rgba(18,14,20,.74)] px-1.5 py-1.5 shadow-[0_18px_50px_rgba(0,0,0,.5)] backdrop-blur-md">
+                                        {toolButtons.map((t) => (
+                                            <button
+                                                key={t.id}
+                                                type="button"
+                                                onClick={() => setTool(t.id)}
+                                                className={cn(
+                                                    'grid size-9 place-items-center rounded-[10px] transition-colors',
+                                                    tool === t.id
+                                                        ? 'bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white'
+                                                        : 'text-white/70 hover:bg-white/[0.08] hover:text-white',
+                                                )}
+                                            >
+                                                {t.icon}
+                                            </button>
+                                        ))}
+                                        <div className="mx-1 h-[22px] w-px bg-white/[0.14]" />
+                                        {colors.map((c, i) => (
+                                            <button
+                                                key={c}
+                                                type="button"
+                                                onClick={() =>
+                                                    setDrawColor(c)
+                                                }
+                                                className="size-[17px] rounded-[5px] border border-white/[0.18]"
+                                                style={{
+                                                    background: c,
+                                                    boxShadow:
+                                                        drawColor === c
+                                                            ? '0 0 0 2px #fff'
+                                                            : 'none',
+                                                }}
+                                            />
+                                        ))}
+                                        <div className="mx-1 h-[22px] w-px bg-white/[0.14]" />
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setDraftStrokes([]);
+                                                setDraftArrowStrokes([]);
+                                                setActiveStroke(null);
+                                                setActiveArrowStroke(null);
+                                                setLaserStrokes([]);
+                                            }}
+                                            className="grid size-9 place-items-center rounded-[10px] text-white/70 hover:bg-white/[0.08] hover:text-white"
+                                        >
+                                            <Trash2 className="size-[18px]" />
+                                        </button>
+                                    </div>
+                                )}
+
+                                {/* Fullscreen side toolbar (widths + presets) */}
+                                {isFullscreen && hasVisualReviewSurface && (
+                                    <div className="absolute top-4 left-4 z-20 flex max-h-[calc(100vh-120px)] flex-col overflow-y-auto rounded-xl border border-white/[0.08] bg-[rgba(12,8,12,.75)] shadow-lg backdrop-blur-md">
+                                        {lineWidths.map((w) => (
+                                            <button
+                                                key={w}
+                                                type="button"
+                                                onClick={() => setLineWidth(w)}
+                                                className={cn(
+                                                    'flex size-10 items-center justify-center text-xs text-white/70 hover:bg-white/[0.08]',
+                                                    lineWidth === w &&
+                                                        'bg-[#fb2c4d] text-white hover:bg-[#fb2c4d]',
+                                                )}
+                                            >
+                                                {w}
+                                            </button>
+                                        ))}
+                                        <div className="h-px bg-white/[0.08]" />
+                                        {(
+                                            [
+                                                'short',
+                                                'medium',
+                                                'long',
+                                            ] as LaserFadePreset[]
+                                        ).map((preset) => (
+                                            <button
+                                                key={preset}
+                                                type="button"
+                                                onClick={() =>
+                                                    setLaserFadePreset(preset)
+                                                }
+                                                className={cn(
+                                                    'flex h-9 w-10 items-center justify-center text-[10px] uppercase text-white/70 hover:bg-white/[0.08]',
+                                                    laserFadePreset ===
+                                                        preset &&
+                                                        'bg-[#fb2c4d] text-white hover:bg-[#fb2c4d]',
+                                                )}
+                                            >
+                                                {preset[0]}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {/* Timecode overlay */}
                                 {hasVisualReviewSurface && (
-                                    <>
-                                        {isFullscreen && (
-                                            <div className="absolute top-3 left-3 z-20 flex max-h-[calc(100vh-120px)] flex-col overflow-y-auto rounded-md border border-white/20 bg-black/75 shadow-lg backdrop-blur">
-                                                <button
-                                                    type="button"
-                                                    className={cn(
-                                                        'flex size-10 items-center justify-center text-white hover:bg-white/15',
-                                                        tool === 'select' &&
-                                                            'bg-emerald-500 text-black hover:bg-emerald-500',
-                                                    )}
-                                                    onClick={() =>
-                                                        setTool('select')
-                                                    }
-                                                    aria-label="Select"
-                                                >
-                                                    <MousePointer2 className="size-5" />
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={cn(
-                                                        'flex size-10 items-center justify-center text-white hover:bg-white/15',
-                                                        tool === 'draw' &&
-                                                            'bg-emerald-500 text-black hover:bg-emerald-500',
-                                                    )}
-                                                    onClick={() =>
-                                                        setTool('draw')
-                                                    }
-                                                    aria-label="Draw"
-                                                >
-                                                    <Pencil className="size-5" />
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={cn(
-                                                        'flex size-10 items-center justify-center text-white hover:bg-white/15',
-                                                        tool === 'arrow' &&
-                                                            'bg-emerald-500 text-black hover:bg-emerald-500',
-                                                    )}
-                                                    onClick={() =>
-                                                        setTool('arrow')
-                                                    }
-                                                    aria-label="Arrow"
-                                                >
-                                                    <ArrowUpRight className="size-5" />
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={cn(
-                                                        'flex size-10 items-center justify-center text-white hover:bg-white/15',
-                                                        tool === 'laser' &&
-                                                            'bg-emerald-500 text-black hover:bg-emerald-500',
-                                                    )}
-                                                    onClick={() =>
-                                                        setTool('laser')
-                                                    }
-                                                    aria-label="Laser"
-                                                >
-                                                    <Timer className="size-5" />
-                                                </button>
+                                    <span className="absolute left-4 top-4 z-10 rounded-full border border-white/[0.08] bg-[rgba(12,8,12,.55)] px-2.5 py-1 font-mono text-[11px] tracking-wide text-white backdrop-blur-md">
+                                        {formatTime(currentTime)}
+                                    </span>
+                                )}
 
-                                                <div className="h-px bg-white/20" />
+                            </div>
 
-                                                {colors.map((color) => (
+                            {/* Player controls bar — below video in normal mode, overlaid in fullscreen */}
+                            {hasVisualReviewSurface && (
+                                <div className="fullscreen:absolute fullscreen:inset-x-0 fullscreen:bottom-0 fullscreen:z-10 fullscreen:border-0 fullscreen:bg-gradient-to-t fullscreen:from-[rgba(8,6,10,0.88)] fullscreen:pt-10 fullscreen:pb-4 border-t border-white/[0.08] bg-[#0c0b0f] px-4 py-3">
+                                    {/* Scrubber */}
+                                    <div
+                                        className="relative mb-2.5 flex h-3.5 cursor-pointer items-center"
+                                        onClick={(e) => {
+                                            const rect = e.currentTarget.getBoundingClientRect();
+                                            const x = e.clientX - rect.left;
+                                            const pct = Math.max(0, Math.min(1, x / rect.width));
+                                            seek(pct * duration);
+                                        }}
+                                    >
+                                        <div className="absolute inset-x-0 h-1 rounded-full bg-white/[0.16]" />
+                                        <div
+                                            className="absolute h-1 rounded-full pointer-events-none"
+                                            style={{
+                                                width: `${duration > 0 ? (currentTime / duration) * 100 : 0}%`,
+                                                background:
+                                                    'linear-gradient(90deg, #e11d48, #fb2c4d)',
+                                            }}
+                                        />
+                                        {/* Timestamp pins */}
+                                        {timestamps.map((ts) => (
+                                            <button
+                                                key={ts.id}
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setSelectedTimestampId(
+                                                        ts.id,
+                                                    );
+                                                    seek(
+                                                        ts.time_seconds,
+                                                    );
+                                                }}
+                                                className="absolute top-1/2 size-[9px] -translate-y-1/2 rounded-full border-2 border-[rgba(10,8,12,.6)]"
+                                                style={{
+                                                    left: `${duration > 0 ? (ts.time_seconds / duration) * 100 : 0}%`,
+                                                    transform:
+                                                        'translate(-50%, -50%)',
+                                                    background:
+                                                        categoryDot(
+                                                            ts.tags,
+                                                        ),
+                                                }}
+                                                title={ts.label}
+                                            />
+                                        ))}
+                                        <div
+                                            className="absolute size-[13px] -translate-x-1/2 rounded-full bg-white pointer-events-none"
+                                            style={{
+                                                left: `${duration > 0 ? (currentTime / duration) * 100 : 0}%`,
+                                                boxShadow:
+                                                    '0 0 0 4px rgba(251,44,77,.4)',
+                                            }}
+                                        />
+                                    </div>
+
+                                    <div className="flex items-center gap-3.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => skipBy(-10)}
+                                            className="grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10"
+                                        >
+                                            <SkipBack className="size-4" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={togglePlayback}
+                                            className="grid size-[34px] place-items-center rounded-[10px] bg-white text-[#0a0810]"
+                                        >
+                                            {isPlaying ? (
+                                                <Pause className="size-4" />
+                                            ) : (
+                                                <Play className="size-4" />
+                                            )}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => skipBy(10)}
+                                            className="grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10"
+                                        >
+                                            <SkipForward className="size-4" />
+                                        </button>
+                                        <span className="font-mono text-[13px] text-white">
+                                            {formatTime(currentTime)}{' '}
+                                            <span className="text-white/50">
+                                                / {formatTime(duration)}
+                                            </span>
+                                        </span>
+                                        <div className="ml-auto flex items-center gap-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsMuted((m) => !m)}
+                                                className="grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10"
+                                            >
+                                                {isMuted || volume === 0 ? (
+                                                    <VolumeX className="size-4" />
+                                                ) : (
+                                                    <Volume2 className="size-4" />
+                                                )}
+                                            </button>
+                                            <input
+                                                type="range"
+                                                min={0}
+                                                max={1}
+                                                step={0.01}
+                                                value={isMuted ? 0 : volume}
+                                                onChange={(e) => {
+                                                    const v = Number(e.target.value);
+                                                    setVolume(v);
+                                                    if (v > 0 && isMuted) setIsMuted(false);
+                                                }}
+                                                className="w-20 cursor-pointer accent-[#fb2c4d]"
+                                                aria-label="Volume"
+                                            />
+                                            {([0.5, 1, 1.5, 2] as const).map(
+                                                (r) => (
                                                     <button
-                                                        key={color}
+                                                        key={r}
                                                         type="button"
-                                                        className={cn(
-                                                            'flex size-10 items-center justify-center hover:bg-white/15',
-                                                            drawColor ===
-                                                                color &&
-                                                                'bg-white/20',
-                                                        )}
                                                         onClick={() =>
-                                                            setDrawColor(color)
-                                                        }
-                                                        aria-label={`Use ${color}`}
-                                                    >
-                                                        <span
-                                                            className="size-6 rounded-sm border border-white/50"
-                                                            style={{
-                                                                backgroundColor:
-                                                                    color,
-                                                            }}
-                                                        />
-                                                    </button>
-                                                ))}
-
-                                                <div className="h-px bg-white/20" />
-
-                                                {lineWidths.map((width) => (
-                                                    <button
-                                                        key={width}
-                                                        type="button"
-                                                        className={cn(
-                                                            'flex size-10 items-center justify-center text-xs text-white hover:bg-white/15',
-                                                            lineWidth ===
-                                                                width &&
-                                                                'bg-cyan-400 text-black hover:bg-cyan-400',
-                                                        )}
-                                                        onClick={() =>
-                                                            setLineWidth(width)
-                                                        }
-                                                        aria-label={`Use ${width}px line width`}
-                                                    >
-                                                        {width}
-                                                    </button>
-                                                ))}
-
-                                                <div className="h-px bg-white/20" />
-
-                                                {(
-                                                    [
-                                                        'short',
-                                                        'medium',
-                                                        'long',
-                                                    ] as LaserFadePreset[]
-                                                ).map((preset) => (
-                                                    <button
-                                                        key={preset}
-                                                        type="button"
-                                                        className={cn(
-                                                            'flex h-9 w-10 items-center justify-center text-[10px] text-white uppercase hover:bg-white/15',
-                                                            laserFadePreset ===
-                                                                preset &&
-                                                                'bg-cyan-400 text-black hover:bg-cyan-400',
-                                                        )}
-                                                        onClick={() =>
-                                                            setLaserFadePreset(
-                                                                preset,
+                                                            setPlaybackRate(
+                                                                r,
                                                             )
                                                         }
-                                                        aria-label={`Use ${preset} laser fade`}
+                                                        className={cn(
+                                                            'rounded-md px-2 py-1 font-mono text-[11px] text-white/65',
+                                                            playbackRate ===
+                                                                r &&
+                                                                'bg-white/[0.16] text-white',
+                                                        )}
                                                     >
-                                                        {preset[0]}
+                                                        {r}×
                                                     </button>
-                                                ))}
-
-                                                <div className="h-px bg-white/20" />
-
-                                                <button
-                                                    type="button"
-                                                    className="flex size-10 items-center justify-center text-white hover:bg-white/15"
-                                                    onClick={() => {
-                                                        setDraftStrokes([]);
-                                                        setDraftArrowStrokes(
-                                                            [],
-                                                        );
-                                                        setActiveStroke(null);
-                                                        setActiveArrowStroke(
-                                                            null,
-                                                        );
-                                                        setLaserStrokes([]);
-                                                    }}
-                                                    aria-label="Delete unsaved marks"
-                                                >
-                                                    <Trash2 className="size-5" />
-                                                </button>
-                                            </div>
-                                        )}
-                                    </>
-                                )}
-                            </div>
-
-                            {hasVisualReviewSurface &&
-                                renderPlayerControls(
-                                    isFullscreen ? 'fullscreen' : 'inline',
-                                )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3">
-                            <Button
-                                variant={
-                                    tool === 'select' ? 'default' : 'outline'
-                                }
-                                size="sm"
-                                onClick={() => setTool('select')}
-                            >
-                                <MousePointer2 />
-                                Select
-                            </Button>
-                            <Button
-                                variant={
-                                    tool === 'draw' ? 'default' : 'outline'
-                                }
-                                size="sm"
-                                disabled={!hasVisualReviewSurface}
-                                onClick={() => setTool('draw')}
-                            >
-                                <Pencil />
-                                Draw
-                            </Button>
-                            <Button
-                                variant={
-                                    tool === 'arrow' ? 'default' : 'outline'
-                                }
-                                size="sm"
-                                disabled={!hasVisualReviewSurface}
-                                onClick={() => setTool('arrow')}
-                            >
-                                <ArrowUpRight />
-                                Arrow
-                            </Button>
-                            <Button
-                                variant={
-                                    tool === 'laser' ? 'default' : 'outline'
-                                }
-                                size="sm"
-                                disabled={!hasVisualReviewSurface}
-                                onClick={() => setTool('laser')}
-                            >
-                                <Timer />
-                                Laser
-                            </Button>
-                            <div className="flex gap-1">
-                                {colors.map((color) => (
-                                    <button
-                                        key={color}
-                                        type="button"
-                                        className={cn(
-                                            'size-7 rounded-md border',
-                                            drawColor === color &&
-                                                'ring-2 ring-ring',
-                                        )}
-                                        style={{ backgroundColor: color }}
-                                        onClick={() => setDrawColor(color)}
-                                        aria-label={`Use ${color}`}
-                                    />
-                                ))}
-                            </div>
-                            <div className="flex items-center gap-1 rounded-md border px-1 py-1">
-                                {lineWidths.map((width) => (
-                                    <button
-                                        key={width}
-                                        type="button"
-                                        className={cn(
-                                            'flex h-7 w-8 items-center justify-center rounded-sm text-xs text-muted-foreground hover:bg-accent',
-                                            lineWidth === width &&
-                                                'bg-primary text-primary-foreground hover:bg-primary',
-                                        )}
-                                        onClick={() => setLineWidth(width)}
-                                        aria-label={`Use ${width}px line width`}
-                                    >
-                                        {width}
-                                    </button>
-                                ))}
-                            </div>
-                            <div className="flex items-center gap-1 rounded-md border px-1 py-1">
-                                {(
-                                    [
-                                        'short',
-                                        'medium',
-                                        'long',
-                                    ] as LaserFadePreset[]
-                                ).map((preset) => (
-                                    <button
-                                        key={preset}
-                                        type="button"
-                                        className={cn(
-                                            'h-7 rounded-sm px-2 text-xs text-muted-foreground capitalize hover:bg-accent',
-                                            laserFadePreset === preset &&
-                                                'bg-primary text-primary-foreground hover:bg-primary',
-                                        )}
-                                        onClick={() =>
-                                            setLaserFadePreset(preset)
-                                        }
-                                        aria-label={`Use ${preset} laser fade`}
-                                    >
-                                        {preset}
-                                    </button>
-                                ))}
-                            </div>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                disabled={
-                                    !draftStrokes.length &&
-                                    !draftArrowStrokes.length
-                                }
-                                onClick={() => {
-                                    setDraftStrokes([]);
-                                    setDraftArrowStrokes([]);
-                                }}
-                            >
-                                <Eraser />
-                                Clear draft
-                            </Button>
-                            <Button
-                                size="sm"
-                                disabled={
-                                    !selectedTimestampId ||
-                                    (!draftStrokes.length &&
-                                        !draftArrowStrokes.length)
-                                }
-                                onClick={saveAnnotation}
-                            >
-                                <Save />
-                                Save annotation
-                            </Button>
-                            {!hasFrameAccurateMedia &&
-                                hasVisualReviewSurface && (
-                                    <p className="text-sm text-muted-foreground">
-                                        YouTube embed overlays are visual review
-                                        marks. Download the VOD for
-                                        frame-accurate saved annotations.
-                                    </p>
-                                )}
-                            {!hasVisualReviewSurface && (
-                                <p className="text-sm text-muted-foreground">
-                                    Drawing and laser tools are available after
-                                    the VOD is ready.
-                                </p>
+                                                ),
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setShowMapOverlay(
+                                                        (v) => !v,
+                                                    )
+                                                }
+                                                className={cn(
+                                                    'ml-1 grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10',
+                                                    showMapOverlay &&
+                                                        'bg-white/[0.16]',
+                                                )}
+                                            >
+                                                <Map className="size-4" />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={toggleFullscreen}
+                                                className="grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10"
+                                            >
+                                                <Expand className="size-4" />
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
                             )}
                         </div>
 
-                    </div>
-
-                    <aside className="grid min-h-0 gap-4 overflow-y-auto">
-                        <Card className="rounded-lg">
-                            <CardHeader>
-                                <CardTitle>Add Timestamp</CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <form
-                                    className="grid gap-3"
-                                    onSubmit={submitTimestamp}
-                                >
-                                    <div className="grid gap-2">
-                                        <Label htmlFor="label">Label</Label>
-                                        <Input
-                                            id="label"
-                                            value={timestampForm.data.label}
-                                            onChange={(event) =>
-                                                timestampForm.setData(
-                                                    'label',
-                                                    event.target.value,
-                                                )
-                                            }
-                                        />
-                                    </div>
-                                    <div className="grid gap-2">
-                                        <Label htmlFor="notes">Notes</Label>
-                                        <textarea
-                                            id="notes"
-                                            className="min-h-20 rounded-md border bg-transparent px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                                            value={timestampForm.data.notes}
-                                            onChange={(event) =>
-                                                timestampForm.setData(
-                                                    'notes',
-                                                    event.target.value,
-                                                )
-                                            }
-                                        />
-                                    </div>
-                                    <div className="grid gap-2">
-                                        <Label htmlFor="tags">Tags</Label>
-                                        <Input
-                                            id="tags"
-                                            placeholder="macro, lane, fight"
-                                            value={timestampForm.data.tags}
-                                            onChange={(event) =>
-                                                timestampForm.setData(
-                                                    'tags',
-                                                    event.target.value,
-                                                )
-                                            }
-                                        />
-                                    </div>
-                                    <Button
-                                        type="submit"
-                                        disabled={timestampForm.processing}
-                                    >
-                                        <Plus />
-                                        Add at {formatTime(currentTime)}
-                                    </Button>
-                                </form>
-                            </CardContent>
-                        </Card>
-
-                        <Card className="rounded-lg">
-                            <CardHeader>
-                                <CardTitle>Timestamps</CardTitle>
-                            </CardHeader>
-                            <CardContent className="grid gap-2">
-                                {timestamps.map((timestamp) => (
+                        {/* Inline toolbar (when not fullscreen) */}
+                        {!isFullscreen && (
+                            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-white/[0.08] bg-[#15131b] p-3">
+                                {toolButtons.map((t) => (
                                     <button
-                                        key={timestamp.id}
+                                        key={t.id}
                                         type="button"
+                                        onClick={() => setTool(t.id)}
+                                        disabled={!hasVisualReviewSurface}
                                         className={cn(
-                                            'rounded-md border p-3 text-left transition hover:border-primary/50',
-                                            selectedTimestampId ===
-                                                timestamp.id &&
-                                                'border-primary bg-primary/5',
+                                            'inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] font-medium transition-colors',
+                                            tool === t.id
+                                                ? 'border-transparent bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white'
+                                                : 'border-white/[0.08] text-[#a8a2b6] hover:text-[#f4f1f7]',
+                                            !hasVisualReviewSurface &&
+                                                'opacity-50 cursor-not-allowed',
                                         )}
-                                        onClick={() => {
-                                            setSelectedTimestampId(
-                                                timestamp.id,
-                                            );
-                                            seek(timestamp.time_seconds);
-                                        }}
                                     >
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="font-medium">
-                                                {timestamp.label}
-                                            </span>
-                                            <span className="text-sm text-muted-foreground">
-                                                {formatTime(
-                                                    timestamp.time_seconds,
-                                                )}
-                                            </span>
-                                        </div>
-                                        {timestamp.notes && (
-                                            <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
-                                                {timestamp.notes}
-                                            </p>
-                                        )}
-                                        <div className="mt-2 flex flex-wrap gap-1">
-                                            {timestamp.tags.map((tag) => (
-                                                <Badge
-                                                    key={tag}
-                                                    variant="outline"
-                                                >
-                                                    {tag}
-                                                </Badge>
-                                            ))}
-                                            {timestamp.annotations.length >
-                                                0 && (
-                                                <Badge variant="secondary">
-                                                    {
-                                                        timestamp.annotations
-                                                            .length
-                                                    }{' '}
-                                                    drawings
-                                                </Badge>
-                                            )}
-                                        </div>
+                                        {t.icon}
+                                        {t.id.charAt(0).toUpperCase() +
+                                            t.id.slice(1)}
                                     </button>
                                 ))}
-                            </CardContent>
-                        </Card>
-                    </aside>
-                </section>
-            </main>
+                                <div className="flex gap-1">
+                                    {colors.map((c) => (
+                                        <button
+                                            key={c}
+                                            type="button"
+                                            onClick={() => setDrawColor(c)}
+                                            className={cn(
+                                                'size-7 rounded-md border border-white/[0.08]',
+                                                drawColor === c &&
+                                                    'ring-2 ring-[#fb2c4d]',
+                                            )}
+                                            style={{ background: c }}
+                                        />
+                                    ))}
+                                </div>
+                                <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] px-1 py-1">
+                                    {lineWidths.map((w) => (
+                                        <button
+                                            key={w}
+                                            type="button"
+                                            onClick={() => setLineWidth(w)}
+                                            className={cn(
+                                                'flex h-7 w-8 items-center justify-center rounded-md text-xs text-[#a8a2b6] hover:bg-white/[0.08]',
+                                                lineWidth === w &&
+                                                    'bg-[#fb2c4d] text-white',
+                                            )}
+                                        >
+                                            {w}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] px-1 py-1">
+                                    {(
+                                        [
+                                            'short',
+                                            'medium',
+                                            'long',
+                                        ] as LaserFadePreset[]
+                                    ).map((preset) => (
+                                        <button
+                                            key={preset}
+                                            type="button"
+                                            onClick={() =>
+                                                setLaserFadePreset(preset)
+                                            }
+                                            className={cn(
+                                                'h-7 rounded-md px-2 text-xs text-[#a8a2b6] capitalize hover:bg-white/[0.08]',
+                                                laserFadePreset === preset &&
+                                                    'bg-[#fb2c4d] text-white',
+                                            )}
+                                        >
+                                            {preset}
+                                        </button>
+                                    ))}
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={
+                                        !draftStrokes.length &&
+                                        !draftArrowStrokes.length
+                                    }
+                                    onClick={() => {
+                                        setDraftStrokes([]);
+                                        setDraftArrowStrokes([]);
+                                    }}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] px-3 py-1.5 text-[13px] font-medium text-[#a8a2b6] hover:text-[#f4f1f7] disabled:opacity-50"
+                                >
+                                    <Eraser className="size-4" />
+                                    Clear draft
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={
+                                        !selectedTimestampId ||
+                                        (!draftStrokes.length &&
+                                            !draftArrowStrokes.length)
+                                    }
+                                    onClick={saveAnnotation}
+                                    className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-3 py-1.5 text-[13px] font-medium text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
+                                >
+                                    <Save className="size-4" />
+                                    Save annotation
+                                </button>
+                                {!hasFrameAccurateMedia &&
+                                    hasVisualReviewSurface && (
+                                        <p className="text-[13px] text-[#a8a2b6]">
+                                            YouTube embed overlays are visual
+                                            review marks. Download the VOD for
+                                            frame-accurate saved annotations.
+                                        </p>
+                                    )}
+                                {!hasVisualReviewSurface && (
+                                    <p className="text-[13px] text-[#a8a2b6]">
+                                        Drawing and laser tools are available
+                                        after the VOD is ready.
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Right: conversation sidebar */}
+                    <div className="flex min-h-0 flex-col overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#15131b]">
+                        <div className="flex items-center gap-2.5 border-b border-white/[0.08] px-5 py-4">
+                            <MessageSquare className="size-[17px] text-[#fb2c4d]" />
+                            <span className="text-base font-semibold text-[#f4f1f7]">
+                                Conversation
+                            </span>
+                            <span className="ml-auto font-mono text-[11px] text-[#fb2c4d] bg-[rgba(251,44,77,0.14)] px-2 py-0.5 rounded-full">
+                                {timestamps.length}
+                            </span>
+                        </div>
+
+                        <div className="flex-1 overflow-auto px-5 py-2">
+                            {timestamps.map((ts) => {
+                                const isSelected =
+                                    selectedTimestampId === ts.id;
+                                const dot = categoryDot(ts.tags);
+                                return (
+                                    <button
+                                        key={ts.id}
+                                        type="button"
+                                        onClick={() => {
+                                            setSelectedTimestampId(ts.id);
+                                            seek(ts.time_seconds);
+                                        }}
+                                        className={cn(
+                                            'flex w-full gap-3 border-b border-white/[0.08] py-4 text-left transition last:border-b-0',
+                                            isSelected && 'opacity-100',
+                                        )}
+                                    >
+                                        <span
+                                            className="grid size-8 shrink-0 place-items-center rounded-full text-[12px] font-semibold text-white"
+                                            style={{
+                                                background:
+                                                    'linear-gradient(150deg, #ff8094, #fb2c4d)',
+                                            }}
+                                        >
+                                            {(vod.player?.name ?? 'U')[0]}
+                                        </span>
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-[13.5px] font-semibold text-[#f4f1f7] whitespace-nowrap">
+                                                    {vod.player?.name ??
+                                                        'Unassigned'}
+                                                </span>
+                                                <span className="shrink-0 rounded-full bg-[rgba(251,44,77,0.14)] px-2 py-0.5 font-mono text-[11px] text-[#fb2c4d]">
+                                                    {formatTime(
+                                                        ts.time_seconds,
+                                                    )}
+                                                </span>
+                                            </div>
+                                            <div className="mt-2 text-[13.5px] leading-relaxed text-[#dcd9e6]">
+                                                {ts.label}
+                                                {ts.notes && (
+                                                    <span className="block mt-1 text-[#a8a2b6]">
+                                                        {ts.notes}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {ts.annotations.length > 0 && (
+                                                <div className="mt-2.5 inline-flex items-center gap-2 rounded-lg border border-[rgba(251,44,77,0.32)] bg-[rgba(251,44,77,0.14)] px-2.5 py-1.5 text-[11px] text-[#fb2c4d]">
+                                                    <Pencil className="size-3" />
+                                                    {ts.annotations.length}{' '}
+                                                    {ts.annotations.length ===
+                                                    1
+                                                        ? 'drawing'
+                                                        : 'drawings'} on
+                                                    this frame
+                                                </div>
+                                            )}
+                                            <div className="mt-2.5 flex items-center gap-3.5">
+                                                <span className="inline-flex items-center gap-1.5 text-[11px] text-[#a8a2b6]">
+                                                    <span
+                                                        className="size-[7px] rounded-full"
+                                                        style={{
+                                                            background: dot,
+                                                        }}
+                                                    />
+                                                    {categoryLabel(ts.tags)}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        {/* Compose */}
+                        <form
+                            onSubmit={submitTimestamp}
+                            className="flex items-center gap-2.5 border-t border-white/[0.08] bg-[#1c1925] px-4 py-3"
+                        >
+                            <span className="shrink-0 rounded-[10px] bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-2.5 py-1.5 font-mono text-[12px] font-semibold text-white">
+                                {formatTime(currentTime)}
+                            </span>
+                            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                                <input
+                                    id="compose-input"
+                                    type="text"
+                                    placeholder="Label…"
+                                    value={timestampForm.data.label}
+                                    onChange={(e) =>
+                                        timestampForm.setData(
+                                            'label',
+                                            e.target.value,
+                                        )
+                                    }
+                                    className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder="Notes (optional)…"
+                                    value={timestampForm.data.notes}
+                                    onChange={(e) =>
+                                        timestampForm.setData(
+                                            'notes',
+                                            e.target.value,
+                                        )
+                                    }
+                                    className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder="Tags: macro, lane, fight…"
+                                    value={timestampForm.data.tags}
+                                    onChange={(e) =>
+                                        timestampForm.setData(
+                                            'tags',
+                                            e.target.value,
+                                        )
+                                    }
+                                    className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
+                                />
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={timestampForm.processing}
+                                className="shrink-0 grid size-9 place-items-center rounded-[10px] bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
+                            >
+                                <Plus className="size-4" />
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
         </>
     );
 }
@@ -1520,6 +1621,5 @@ function formatTime(seconds: number) {
     const safeSeconds = Number.isFinite(seconds) ? seconds : 0;
     const minutes = Math.floor(safeSeconds / 60);
     const remainder = Math.floor(safeSeconds % 60);
-
     return `${minutes}:${String(remainder).padStart(2, '0')}`;
 }
