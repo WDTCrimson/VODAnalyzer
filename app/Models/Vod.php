@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
 
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\Storage;
     'metadata',
     'imported_at',
     'last_reviewed_at',
+    'visible_to_students',
 ])]
 class Vod extends Model
 {
@@ -49,6 +51,7 @@ class Vod extends Model
             'metadata' => 'array',
             'imported_at' => 'datetime',
             'last_reviewed_at' => 'datetime',
+            'visible_to_students' => 'boolean',
         ];
     }
 
@@ -80,6 +83,12 @@ class Vod extends Model
     public function annotations(): HasMany
     {
         return $this->hasMany(Annotation::class);
+    }
+
+    public function sharedWithStudents(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'vod_shares', 'vod_id', 'student_id')
+            ->withTimestamps();
     }
 
     public function getMediaUrlAttribute(): ?string

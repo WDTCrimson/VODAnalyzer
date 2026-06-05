@@ -1,10 +1,11 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
     ArrowUpRight,
     ChevronRight,
     Download,
     Eraser,
+    Eye,
     Expand,
     Map,
     Maximize2,
@@ -19,6 +20,7 @@ import {
     SkipForward,
     Timer,
     Trash2,
+    Users,
     Volume2,
     VolumeX,
     Youtube,
@@ -30,6 +32,7 @@ import { cn } from '@/lib/utils';
 import type {
     AnnotationPayload,
     GameAsset,
+    Student,
     TimestampItem,
     VodDetail,
 } from '@/types';
@@ -42,6 +45,7 @@ type Props = {
         summonerSpells: GameAsset[];
         maps: GameAsset[];
     };
+    students: Student[];
 };
 
 type Tool = 'select' | 'draw' | 'arrow' | 'laser';
@@ -164,7 +168,10 @@ function loadYouTubeApi() {
     });
 }
 
-export default function VodShow({ vod, timestamps, loLAssets }: Props) {
+export default function VodShow({ vod, timestamps, loLAssets, students }: Props) {
+    const { auth } = usePage<{ auth: { user: { id: number; role: 'coach' | 'student' } } }>().props;
+    const readOnly = auth.user.role === 'student' && vod.user?.id !== auth.user.id;
+
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const reviewSurfaceRef = useRef<HTMLDivElement | null>(null);
     const youtubeMountRef = useRef<HTMLDivElement | null>(null);
@@ -193,6 +200,11 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
         null,
     );
     const [laserStrokes, setLaserStrokes] = useState<LaserStroke[]>([]);
+    const [showSharePanel, setShowSharePanel] = useState(false);
+    const [selectedStudentIds, setSelectedStudentIds] = useState<Set<number>>(
+        new Set(vod.shared_with?.map((s) => s.id) ?? []),
+    );
+    const shareForm = useForm({ student_ids: [] as number[] });
     const selectedTimestamp =
         timestamps.find((timestamp) => timestamp.id === selectedTimestampId) ??
         null;
@@ -779,7 +791,7 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
     }
 
     function pointerDown(event: PointerEvent<HTMLCanvasElement>) {
-        if (!hasVisualReviewSurface) {
+        if (!hasVisualReviewSurface || readOnly) {
             return;
         }
 
@@ -809,6 +821,7 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
     }
 
     function pointerMove(event: PointerEvent<HTMLCanvasElement>) {
+        if (readOnly) return;
         if (tool === 'draw' && activeStroke) {
             setActiveStroke([...activeStroke, normalizedPoint(event)]);
         }
@@ -836,6 +849,7 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
     }
 
     function pointerUp() {
+        if (readOnly) return;
         if (activeStroke && activeStroke.length > 1) {
             setDraftStrokes((strokes) => [...strokes, activeStroke]);
         }
@@ -1126,7 +1140,7 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
                                 )}
 
                                 {/* Floating tool pill */}
-                                {!isFullscreen && hasVisualReviewSurface && (
+                                {!readOnly && !isFullscreen && hasVisualReviewSurface && (
                                     <div className="absolute left-1/2 bottom-[84px] z-20 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-white/[0.12] bg-[rgba(18,14,20,.74)] px-1.5 py-1.5 shadow-[0_18px_50px_rgba(0,0,0,.5)] backdrop-blur-md">
                                         {toolButtons.map((t) => (
                                             <button
@@ -1179,7 +1193,7 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
                                 )}
 
                                 {/* Fullscreen side toolbar (widths + presets) */}
-                                {isFullscreen && hasVisualReviewSurface && (
+                                {!readOnly && isFullscreen && hasVisualReviewSurface && (
                                     <div className="absolute top-4 left-4 z-20 flex max-h-[calc(100vh-120px)] flex-col overflow-y-auto rounded-xl border border-white/[0.08] bg-[rgba(12,8,12,.75)] shadow-lg backdrop-blur-md">
                                         {lineWidths.map((w) => (
                                             <button
@@ -1490,19 +1504,21 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
                                     <Eraser className="size-4" />
                                     Clear draft
                                 </button>
-                                <button
-                                    type="button"
-                                    disabled={
-                                        !selectedTimestampId ||
-                                        (!draftStrokes.length &&
-                                            !draftArrowStrokes.length)
-                                    }
-                                    onClick={saveAnnotation}
-                                    className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-3 py-1.5 text-[13px] font-medium text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
-                                >
-                                    <Save className="size-4" />
-                                    Save annotation
-                                </button>
+                                {!readOnly && (
+                                    <button
+                                        type="button"
+                                        disabled={
+                                            !selectedTimestampId ||
+                                            (!draftStrokes.length &&
+                                                !draftArrowStrokes.length)
+                                        }
+                                        onClick={saveAnnotation}
+                                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-3 py-1.5 text-[13px] font-medium text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
+                                    >
+                                        <Save className="size-4" />
+                                        Save annotation
+                                    </button>
+                                )}
                                 {!hasFrameAccurateMedia &&
                                     hasVisualReviewSurface && (
                                         <p className="text-[13px] text-[#a8a2b6]">
@@ -1528,10 +1544,79 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
                             <span className="text-base font-semibold text-[#f4f1f7]">
                                 Conversation
                             </span>
+                            {readOnly && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-[rgba(255,255,255,0.03)] px-2 py-0.5 text-[11px] font-medium text-[#a8a2b6]">
+                                    <Eye className="size-3" />
+                                    View-only
+                                </span>
+                            )}
                             <span className="ml-auto font-mono text-[11px] text-[#fb2c4d] bg-[rgba(251,44,77,0.14)] px-2 py-0.5 rounded-full">
                                 {timestamps.length}
                             </span>
                         </div>
+
+                        {isCoach && students.length > 0 && (
+                            <div className="border-b border-white/[0.08] px-5 py-3">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowSharePanel(!showSharePanel)}
+                                    className="flex w-full items-center gap-2 text-[12.5px] font-medium text-[#a8a2b6] hover:text-[#f4f1f7]"
+                                >
+                                    <Users className="size-4" />
+                                    Shared with {vod.shared_with?.length ?? 0} student{vod.shared_with?.length === 1 ? '' : 's'}
+                                    <ChevronRight className={cn('ml-auto size-4 transition-transform', showSharePanel && 'rotate-90')} />
+                                </button>
+                                {showSharePanel && (
+                                    <form
+                                        onSubmit={(e) => {
+                                            e.preventDefault();
+                                            shareForm.transform(() => ({
+                                                student_ids: Array.from(selectedStudentIds),
+                                            }));
+                                            shareForm.post(`/vods/${vod.id}/share`, {
+                                                preserveScroll: true,
+                                                onSuccess: () => {
+                                                    setShowSharePanel(false);
+                                                },
+                                            });
+                                        }}
+                                        className="mt-2.5 space-y-1.5"
+                                    >
+                                        {students.map((s) => (
+                                            <label
+                                                key={s.id}
+                                                className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-[#a8a2b6] hover:bg-white/[0.04]"
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={selectedStudentIds.has(s.id)}
+                                                    onChange={(e) => {
+                                                        setSelectedStudentIds((prev) => {
+                                                            const next = new Set(prev);
+                                                            if (e.target.checked) next.add(s.id);
+                                                            else next.delete(s.id);
+                                                            return next;
+                                                        });
+                                                    }}
+                                                    className="size-3.5 rounded border-white/[0.12] bg-[#0c0b0f] text-[#fb2c4d] accent-[#fb2c4d]"
+                                                />
+                                                <span className="grid size-5 place-items-center rounded-full bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[10px] font-semibold text-white">
+                                                    {s.name[0]}
+                                                </span>
+                                                {s.name}
+                                            </label>
+                                        ))}
+                                        <button
+                                            type="submit"
+                                            disabled={shareForm.processing}
+                                            className="mt-1 w-full rounded-lg bg-gradient-to-br from-[#ff4d68] to-[#e11d48] py-1.5 text-[12px] font-semibold text-white hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
+                                        >
+                                            {shareForm.processing ? 'Saving...' : 'Save sharing'}
+                                        </button>
+                                    </form>
+                                )}
+                            </div>
+                        )}
 
                         <div className="flex-1 overflow-auto px-5 py-2">
                             {timestamps.map((ts) => {
@@ -1609,60 +1694,67 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
                         </div>
 
                         {/* Compose */}
-                        <form
-                            onSubmit={submitTimestamp}
-                            className="flex items-center gap-2.5 border-t border-white/[0.08] bg-[#1c1925] px-4 py-3"
-                        >
-                            <span className="shrink-0 rounded-[10px] bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-2.5 py-1.5 font-mono text-[12px] font-semibold text-white">
-                                {formatTime(currentTime)}
-                            </span>
-                            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                                <input
-                                    id="compose-input"
-                                    type="text"
-                                    placeholder="Label…"
-                                    value={timestampForm.data.label}
-                                    onChange={(e) =>
-                                        timestampForm.setData(
-                                            'label',
-                                            e.target.value,
-                                        )
-                                    }
-                                    className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
-                                />
-                                <input
-                                    type="text"
-                                    placeholder="Notes (optional)…"
-                                    value={timestampForm.data.notes}
-                                    onChange={(e) =>
-                                        timestampForm.setData(
-                                            'notes',
-                                            e.target.value,
-                                        )
-                                    }
-                                    className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
-                                />
-                                <input
-                                    type="text"
-                                    placeholder="Tags: macro, lane, fight…"
-                                    value={timestampForm.data.tags}
-                                    onChange={(e) =>
-                                        timestampForm.setData(
-                                            'tags',
-                                            e.target.value,
-                                        )
-                                    }
-                                    className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
-                                />
+                        {readOnly ? (
+                            <div className="flex items-center justify-center gap-2 border-t border-white/[0.08] bg-[#1c1925] px-4 py-4 text-[12.5px] text-[#6f6a80]">
+                                <Eye className="size-4 text-[#a8a2b6]" />
+                                View-only mode — only {vod.user?.name ?? 'the coach'} can add timestamps
                             </div>
-                            <button
-                                type="submit"
-                                disabled={timestampForm.processing}
-                                className="shrink-0 grid size-9 place-items-center rounded-[10px] bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
+                        ) : (
+                            <form
+                                onSubmit={submitTimestamp}
+                                className="flex items-center gap-2.5 border-t border-white/[0.08] bg-[#1c1925] px-4 py-3"
                             >
-                                <Plus className="size-4" />
-                            </button>
-                        </form>
+                                <span className="shrink-0 rounded-[10px] bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-2.5 py-1.5 font-mono text-[12px] font-semibold text-white">
+                                    {formatTime(currentTime)}
+                                </span>
+                                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                                    <input
+                                        id="compose-input"
+                                        type="text"
+                                        placeholder="Label…"
+                                        value={timestampForm.data.label}
+                                        onChange={(e) =>
+                                            timestampForm.setData(
+                                                'label',
+                                                e.target.value,
+                                            )
+                                        }
+                                        className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
+                                    />
+                                    <input
+                                        type="text"
+                                        placeholder="Notes (optional)…"
+                                        value={timestampForm.data.notes}
+                                        onChange={(e) =>
+                                            timestampForm.setData(
+                                                'notes',
+                                                e.target.value,
+                                            )
+                                        }
+                                        className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
+                                    />
+                                    <input
+                                        type="text"
+                                        placeholder="Tags: macro, lane, fight…"
+                                        value={timestampForm.data.tags}
+                                        onChange={(e) =>
+                                            timestampForm.setData(
+                                                'tags',
+                                                e.target.value,
+                                            )
+                                        }
+                                        className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
+                                    />
+                                </div>
+                                <button
+                                    type="submit"
+                                    disabled={timestampForm.processing}
+                                    className="shrink-0 grid size-9 place-items-center rounded-[10px] bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
+                                >
+                                    <Plus className="size-4" />
+                                </button>
+                            </form>
+                        )}
                     </div>
                 </div>
             </div>

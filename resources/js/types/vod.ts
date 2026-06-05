@@ -33,6 +33,7 @@ export type VodSummary = {
     review_session?: ReviewSession | null;
     timestamps_count: number;
     created_at?: string;
+    shared_with?: { id: number; name: string }[] | null;
     user?: { id: number; name: string } | null;
 };
 
@@ -41,6 +42,7 @@ export type VodDetail = VodSummary & {
     embed_url?: string | null;
     external_id?: string | null;
     metadata?: Record<string, unknown> | null;
+    shared_with?: { id: number; name: string }[] | null;
 };
 
 export type AnnotationPayload = {

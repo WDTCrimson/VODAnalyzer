@@ -411,6 +411,11 @@ export default function VodIndex({
                                                             ? 'Ready'
                                                             : 'Processing'}
                                                     </span>
+                                                    {vod.created_at && (new Date().getTime() - new Date(vod.created_at).getTime()) < 24 * 60 * 60 * 1000 && (
+                                                        <span className="absolute right-3 top-3 rounded-full bg-[#fb2c4d] px-2 py-0.5 text-[9.5px] font-semibold text-white shadow-lg shadow-[#fb2c4d]/30">
+                                                            New
+                                                        </span>
+                                                    )}
                                                     <div className="absolute left-1/2 top-1/2 grid size-[46px] -translate-x-1/2 -translate-y-1/2 scale-90 place-items-center rounded-full border border-white/20 bg-[rgba(12,8,12,.6)] text-white opacity-0 transition group-hover:opacity-100 group-hover:scale-100 backdrop-blur-sm">
                                                         <Play className="size-5" />
                                                     </div>

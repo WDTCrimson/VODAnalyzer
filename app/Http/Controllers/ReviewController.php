@@ -32,6 +32,8 @@ class ReviewController extends Controller
                 'thumbnail_url' => $vod->thumbnail_url,
                 'metadata' => $vod->metadata,
                 'player' => $vod->player,
+                'user' => $vod->user ? ['id' => $vod->user->id, 'name' => $vod->user->name] : null,
+                'shared_with' => $vod->sharedWithStudents->map(fn ($s) => ['id' => $s->id, 'name' => $s->name])->all(),
                 'review_session' => $vod->reviewSession?->load(['members:id,name', 'player:id,name']),
             ],
             'timestamps' => $vod->timestamps()
@@ -56,6 +58,9 @@ class ReviewController extends Controller
                 'summonerSpells' => $this->assets('summoner_spell'),
                 'maps' => $this->assets('map'),
             ],
+            'students' => $request->user()->isCoach()
+                ? $request->user()->students()->orderBy('name')->get(['id', 'name', 'email'])
+                : [],
         ]);
     }
 

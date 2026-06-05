@@ -27,24 +27,32 @@ class VodController extends Controller
         $user = $request->user();
         $page = $request->route()->getName() === 'dashboard' ? 'dashboard' : 'vods/index';
 
-        $vodUserIds = [$user->id];
         if ($user->isCoach()) {
-            $vodUserIds = array_merge(
-                $vodUserIds,
+            $vodQueryIds = array_merge(
+                [$user->id],
                 $user->students()->pluck('id')->all(),
             );
-        } elseif ($user->isStudent() && $user->coach_id) {
-            $vodUserIds[] = $user->coach_id;
+        } else {
+            $vodQueryIds = [$user->id];
         }
 
-        $vodsQuery = Vod::whereIn('user_id', $vodUserIds)
-            ->with(['player:id,name,handle', 'reviewSession:id,title', 'user:id,name'])
+        $vodsQuery = Vod::whereIn('user_id', $vodQueryIds)
+            ->when($user->isStudent(), function ($query) use ($user) {
+                $sharedVodIds = \App\Models\VodShare::where('student_id', $user->id)->pluck('vod_id');
+                $query->orWhereIn('id', $sharedVodIds);
+            })
+            ->with(['player:id,name,handle', 'reviewSession:id,title', 'user:id,name', 'sharedWithStudents:id,name'])
             ->withCount('timestamps')
             ->latest()
             ->get()
             ->map(fn (Vod $vod) => $this->vodSummary($vod));
 
-        $recentTimestamps = Timestamp::whereIn('vod_id', Vod::whereIn('user_id', $vodUserIds)->select('id'))
+        $recentTimestamps = Timestamp::whereIn('vod_id', Vod::whereIn('user_id', $vodQueryIds)
+            ->when($user->isStudent(), function ($query) use ($user) {
+                $sharedVodIds = \App\Models\VodShare::where('student_id', $user->id)->pluck('vod_id');
+                $query->orWhereIn('id', $sharedVodIds);
+            })
+            ->select('id'))
             ->with(['vod:id,title,player_id,user_id', 'vod.player:id,name', 'vod.user:id,name'])
             ->latest()
             ->limit(50)
@@ -256,10 +264,31 @@ class VodController extends Controller
             'review_session' => $vod->reviewSession,
             'timestamps_count' => $vod->timestamps_count,
             'created_at' => $vod->created_at?->toISOString(),
+            'shared_with' => $vod->relationLoaded('sharedWithStudents')
+                ? $vod->sharedWithStudents->map(fn ($s) => ['id' => $s->id, 'name' => $s->name])->all()
+                : null,
             'user' => $vod->relationLoaded('user') ? [
                 'id' => $vod->user?->id,
                 'name' => $vod->user?->name,
             ] : null,
         ];
+    }
+
+    public function share(Request $request, Vod $vod): RedirectResponse
+    {
+        $isOwner = $request->user()->id === $vod->user_id;
+        $isCoachOfOwner = $request->user()->isCoach()
+            && $vod->user?->coach_id === $request->user()->id;
+
+        abort_unless($isOwner || $isCoachOfOwner, 403);
+
+        $validated = $request->validate([
+            'student_ids' => ['required', 'array'],
+            'student_ids.*' => ['integer', 'exists:users,id'],
+        ]);
+
+        $vod->sharedWithStudents()->sync($validated['student_ids']);
+
+        return back();
     }
 }

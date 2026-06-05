@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AnnotationController;
+use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\PlayerController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\ReviewSessionController;
@@ -12,9 +13,13 @@ use Illuminate\Support\Facades\Route;
 Route::inertia('/', 'welcome')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('onboarding', [OnboardingController::class, 'show'])->name('onboarding');
+    Route::post('onboarding', [OnboardingController::class, 'store'])->name('onboarding.store');
+
     Route::get('dashboard', [VodController::class, 'index'])->name('dashboard');
     Route::get('vods', [VodController::class, 'index'])->name('vods.index');
     Route::post('vods', [VodController::class, 'store'])->name('vods.store');
+    Route::post('vods/{vod}/share', [VodController::class, 'share'])->name('vods.share');
     Route::get('vods/{vod}', [ReviewController::class, 'show'])->name('vods.show');
 
     Route::get('players', [PlayerController::class, 'index'])->name('players.index');

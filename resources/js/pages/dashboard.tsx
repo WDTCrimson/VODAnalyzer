@@ -275,9 +275,14 @@ export default function Dashboard({ players, vods, timestamps, tagCounts, studen
                                                     <div className="absolute left-1/2 top-1/2 grid size-[38px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-[rgba(12,8,12,.55)] text-white backdrop-blur-sm">
                                                         <Play className="size-4" />
                                                     </div>
-                                                    {isStudentVod && (
+                                                                    {isStudentVod && (
                                                         <div className="absolute top-2.5 left-2.5 rounded-full bg-[rgba(12,8,12,.7)] border border-white/[0.08] px-2 py-0.5 text-[10px] font-medium text-[#a8a2b6] backdrop-blur-sm">
                                                             {v.user?.name}
+                                                        </div>
+                                                    )}
+                                                    {v.created_at && (new Date().getTime() - new Date(v.created_at).getTime()) < 24 * 60 * 60 * 1000 && (
+                                                        <div className="absolute top-2.5 right-2.5 rounded-full bg-[#fb2c4d] px-2 py-0.5 text-[10px] font-semibold text-white shadow-lg shadow-[#fb2c4d]/30">
+                                                            New
                                                         </div>
                                                     )}
                                                 </div>
