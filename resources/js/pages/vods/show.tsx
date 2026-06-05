@@ -900,20 +900,73 @@ export default function VodShow({ vod, timestamps, loLAssets }: Props) {
                     </div>
                     <div className="ml-auto flex items-center">
                         <div className="flex -space-x-2">
-                            <span className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white">
-                                KH
-                            </span>
-                            <span className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-gradient-to-br from-[#9bd9ff] to-[#3bb6f7] text-[11px] font-semibold text-white">
-                                R
-                            </span>
-                            <span className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-gradient-to-br from-[#ffe0a3] to-[#ffb13d] text-[11px] font-semibold text-white">
-                                K
-                            </span>
-                            <span className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-[#221e2c] text-[11px] font-semibold text-[#a8a2b6]">
-                                +3
-                            </span>
+                            {(vod.review_session?.members?.length ?? 0) > 0
+                                ? vod.review_session.members.slice(0, 4).map((m: { id: number; name: string }, i: number) => (
+                                      <span
+                                          key={m.id}
+                                          className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white"
+                                          style={{
+                                              background:
+                                                  i === 1
+                                                      ? 'linear-gradient(150deg, #9bd9ff, #3bb6f7)'
+                                                      : i === 2
+                                                        ? 'linear-gradient(150deg, #ffe0a3, #ffb13d)'
+                                                        : i === 3
+                                                          ? 'linear-gradient(150deg, #9bf0db, #2fd6a6)'
+                                                          : undefined,
+                                          }}
+                                      >
+                                          {m.name[0]}
+                                      </span>
+                                  ))
+                                : (
+                                      <span className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white">
+                                          {(vod.player?.name ?? 'U')[0]}
+                                      </span>
+                                  )}
+                            {(vod.review_session?.members?.length ?? 0) > 4 && (
+                                <span className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-[#221e2c] text-[11px] font-semibold text-[#a8a2b6]">
+                                    +{vod.review_session.members.length - 4}
+                                </span>
+                            )}
                         </div>
-                        <button className="ml-3.5 inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[rgba(255,255,255,0.03)] px-4 py-2 text-[13px] font-medium text-[#f4f1f7] hover:bg-[rgba(255,255,255,0.06)]">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const data = {
+                                    vod: {
+                                        id: vod.id,
+                                        title: vod.title,
+                                        duration_seconds: vod.duration_seconds,
+                                    },
+                                    timestamps: timestamps.map((ts) => ({
+                                        label: ts.label,
+                                        notes: ts.notes,
+                                        time_seconds: ts.time_seconds,
+                                        tags: ts.tags,
+                                        annotations: ts.annotations.map((a) => ({
+                                            type: a.type,
+                                            frame_time_seconds: a.frame_time_seconds,
+                                            payload: a.payload,
+                                        })),
+                                    })),
+                                    exported_at: new Date().toISOString(),
+                                };
+                                const blob = new Blob(
+                                    [JSON.stringify(data, null, 2)],
+                                    { type: 'application/json' },
+                                );
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement('a');
+                                a.href = url;
+                                a.download = `${vod.title.replace(/[^\w\s-]/g, '').trim() || 'vod'}-review.json`;
+                                document.body.appendChild(a);
+                                a.click();
+                                document.body.removeChild(a);
+                                URL.revokeObjectURL(url);
+                            }}
+                            className="ml-3.5 inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[rgba(255,255,255,0.03)] px-4 py-2 text-[13px] font-medium text-[#f4f1f7] hover:bg-[rgba(255,255,255,0.06)]"
+                        >
                             <Download className="size-4" />
                             Export
                         </button>

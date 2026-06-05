@@ -21,8 +21,8 @@ type Tab = {
 const tabs: Tab[] = [
     { id: 'dashboard', icon: <LayoutGrid className="size-4" />, label: 'Dashboard', href: '/dashboard' },
     { id: 'library', icon: <Film className="size-4" />, label: 'Library', href: '/vods' },
-    { id: 'players', icon: <Users className="size-4" />, label: 'Players', href: '#' },
-    { id: 'sessions', icon: <Calendar className="size-4" />, label: 'Sessions', href: '#' },
+    { id: 'players', icon: <Users className="size-4" />, label: 'Players', href: '/players' },
+    { id: 'sessions', icon: <Calendar className="size-4" />, label: 'Sessions', href: '/sessions' },
 ];
 
 export function StudioNav({ active }: { active: string }) {

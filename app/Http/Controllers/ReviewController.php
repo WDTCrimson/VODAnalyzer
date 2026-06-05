@@ -32,7 +32,7 @@ class ReviewController extends Controller
                 'thumbnail_url' => $vod->thumbnail_url,
                 'metadata' => $vod->metadata,
                 'player' => $vod->player,
-                'review_session' => $vod->reviewSession,
+                'review_session' => $vod->reviewSession?->load(['members:id,name', 'player:id,name']),
             ],
             'timestamps' => $vod->timestamps()
                 ->with('annotations')
@@ -66,8 +66,12 @@ class ReviewController extends Controller
         $isMember = $vod->review_session_id
             ? $user->reviewSessionsAsMember()->whereKey($vod->review_session_id)->exists()
             : false;
+        $isCoachOfOwner = $user->isCoach()
+            && $vod->user?->coach_id === $user->id;
+        $isStudentOfOwner = $user->isStudent()
+            && $vod->user_id === $user->coach_id;
 
-        abort_unless($isOwner || $isMember, 403);
+        abort_unless($isOwner || $isMember || $isCoachOfOwner || $isStudentOfOwner, 403);
     }
 
     private function assets(string $type): array

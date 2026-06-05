@@ -17,6 +17,8 @@ createInertiaApp({
             case name === 'dashboard':
             case name === 'vods/index':
             case name === 'vods/show':
+            case name === 'players/index':
+            case name === 'sessions/index':
                 return null;
             case name.startsWith('auth/'):
                 return AuthLayout;

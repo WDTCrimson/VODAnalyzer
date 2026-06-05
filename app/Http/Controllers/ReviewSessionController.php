@@ -5,9 +5,22 @@ namespace App\Http\Controllers;
 use App\Models\ReviewSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class ReviewSessionController extends Controller
 {
+    public function index(Request $request): Response
+    {
+        return Inertia::render('sessions/index', [
+            'sessions' => $request->user()->reviewSessions()
+                ->with(['player:id,name,handle'])
+                ->withCount('vods')
+                ->latest()
+                ->get(),
+        ]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([

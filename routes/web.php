@@ -4,6 +4,7 @@ use App\Http\Controllers\AnnotationController;
 use App\Http\Controllers\PlayerController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\ReviewSessionController;
+use App\Http\Controllers\StudentController;
 use App\Http\Controllers\TimestampController;
 use App\Http\Controllers\VodController;
 use Illuminate\Support\Facades\Route;
@@ -16,7 +17,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('vods', [VodController::class, 'store'])->name('vods.store');
     Route::get('vods/{vod}', [ReviewController::class, 'show'])->name('vods.show');
 
+    Route::get('players', [PlayerController::class, 'index'])->name('players.index');
     Route::post('players', [PlayerController::class, 'store'])->name('players.store');
+    Route::post('students', [StudentController::class, 'store'])->name('students.store');
+    Route::get('sessions', [ReviewSessionController::class, 'index'])->name('sessions.index');
     Route::post('review-sessions', [ReviewSessionController::class, 'store'])->name('review-sessions.store');
 
     Route::post('vods/{vod}/timestamps', [TimestampController::class, 'store'])->name('vods.timestamps.store');

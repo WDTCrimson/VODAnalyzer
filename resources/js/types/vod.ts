@@ -14,6 +14,12 @@ export type ReviewSession = {
     player?: Player | null;
 };
 
+export type Student = {
+    id: number;
+    name: string;
+    email: string;
+};
+
 export type VodSummary = {
     id: number;
     title: string;
@@ -27,6 +33,7 @@ export type VodSummary = {
     review_session?: ReviewSession | null;
     timestamps_count: number;
     created_at?: string;
+    user?: { id: number; name: string } | null;
 };
 
 export type VodDetail = VodSummary & {

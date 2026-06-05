@@ -6,6 +6,7 @@ use App\Jobs\DownloadYouTubeVod;
 use App\Models\GameAsset;
 use App\Models\Player;
 use App\Models\ReviewSession;
+use App\Models\Timestamp;
 use App\Models\Vod;
 use App\Models\VodAsset;
 use App\Support\Vod\MediaMetadata;
@@ -26,21 +27,79 @@ class VodController extends Controller
         $user = $request->user();
         $page = $request->route()->getName() === 'dashboard' ? 'dashboard' : 'vods/index';
 
+        $vodUserIds = [$user->id];
+        if ($user->isCoach()) {
+            $vodUserIds = array_merge(
+                $vodUserIds,
+                $user->students()->pluck('id')->all(),
+            );
+        } elseif ($user->isStudent() && $user->coach_id) {
+            $vodUserIds[] = $user->coach_id;
+        }
+
+        $vodsQuery = Vod::whereIn('user_id', $vodUserIds)
+            ->with(['player:id,name,handle', 'reviewSession:id,title', 'user:id,name'])
+            ->withCount('timestamps')
+            ->latest()
+            ->get()
+            ->map(fn (Vod $vod) => $this->vodSummary($vod));
+
+        $recentTimestamps = Timestamp::whereIn('vod_id', Vod::whereIn('user_id', $vodUserIds)->select('id'))
+            ->with(['vod:id,title,player_id,user_id', 'vod.player:id,name', 'vod.user:id,name'])
+            ->latest()
+            ->limit(50)
+            ->get()
+            ->map(fn (Timestamp $ts) => [
+                'id' => $ts->id,
+                'label' => $ts->label,
+                'notes' => $ts->notes,
+                'time_seconds' => (float) $ts->time_seconds,
+                'tags' => $ts->tags ?? [],
+                'color' => $ts->color,
+                'vod_id' => $ts->vod_id,
+                'vod_title' => $ts->vod?->title,
+                'player_name' => $ts->vod?->player?->name,
+                'user_name' => $ts->vod?->user?->name,
+                'created_at' => $ts->created_at?->toISOString(),
+            ]);
+
+        $tagCounts = [];
+        foreach ($recentTimestamps as $ts) {
+            foreach ($ts['tags'] as $tag) {
+                $tagCounts[$tag] = ($tagCounts[$tag] ?? 0) + 1;
+            }
+        }
+
+        $playerQueryIds = [$user->id];
+        if ($user->isCoach()) {
+            $playerQueryIds = array_merge(
+                $playerQueryIds,
+                $user->students()->pluck('id')->all(),
+            );
+        } elseif ($user->isStudent() && $user->coach_id) {
+            $playerQueryIds[] = $user->coach_id;
+        }
+
         return Inertia::render($page, [
-            'players' => $user->players()
+            'students' => $user->isCoach()
+                ? $user->students()->orderBy('name')->get(['id', 'name', 'email'])
+                : [],
+            'players' => Player::whereIn('user_id', $playerQueryIds)
                 ->withCount('vods')
                 ->orderBy('name')
                 ->get(),
-            'sessions' => $user->reviewSessions()
-                ->with('player:id,name,handle')
-                ->latest()
-                ->get(),
-            'vods' => $user->vods()
-                ->with(['player:id,name,handle', 'reviewSession:id,title'])
-                ->withCount('timestamps')
-                ->latest()
-                ->get()
-                ->map(fn (Vod $vod) => $this->vodSummary($vod)),
+            'sessions' => $user->isCoach()
+                ? $user->reviewSessions()
+                    ->with('player:id,name,handle')
+                    ->latest()
+                    ->get()
+                : $user->reviewSessionsAsMember()
+                    ->with('player:id,name,handle')
+                    ->latest()
+                    ->get(),
+            'vods' => $vodsQuery,
+            'timestamps' => $recentTimestamps,
+            'tagCounts' => $tagCounts,
             'latestLeagueVersion' => GameAsset::where('game', 'league_of_legends')->latest('version')->value('version'),
         ]);
     }
@@ -197,6 +256,10 @@ class VodController extends Controller
             'review_session' => $vod->reviewSession,
             'timestamps_count' => $vod->timestamps_count,
             'created_at' => $vod->created_at?->toISOString(),
+            'user' => $vod->relationLoaded('user') ? [
+                'id' => $vod->user?->id,
+                'name' => $vod->user?->name,
+            ] : null,
         ];
     }
 }
