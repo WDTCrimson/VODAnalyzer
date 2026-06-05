@@ -291,4 +291,37 @@ class VodController extends Controller
 
         return back();
     }
+
+    public function storeStrategy(Request $request, Vod $vod): RedirectResponse
+    {
+        $isOwner = $request->user()->id === $vod->user_id;
+        $isCoachOfOwner = $request->user()->isCoach()
+            && $vod->user?->coach_id === $request->user()->id;
+
+        abort_unless($isOwner || $isCoachOfOwner, 403);
+
+        $validated = $request->validate([
+            'time_seconds' => ['required', 'numeric', 'min:0'],
+            'payload' => ['required', 'array'],
+        ]);
+
+        $timestamp = $vod->timestamps()->create([
+            'user_id' => $request->user()->id,
+            'label' => 'Strategy',
+            'notes' => '',
+            'time_seconds' => $validated['time_seconds'],
+            'tags' => [],
+            'color' => '#fb2c4d',
+        ]);
+
+        $vod->annotations()->create([
+            'user_id' => $request->user()->id,
+            'timestamp_id' => $timestamp->id,
+            'type' => 'strategy',
+            'frame_time_seconds' => null,
+            'payload' => $validated['payload'],
+        ]);
+
+        return back();
+    }
 }

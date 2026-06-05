@@ -61,6 +61,10 @@ class AnnotationController extends Controller
 
     private function authorizeOwner(Request $request, Vod $vod): void
     {
-        abort_unless($vod->user_id === $request->user()->id, 403);
+        $user = $request->user();
+        $isOwner = $vod->user_id === $user->id;
+        $isCoachOfOwner = $user->isCoach() && $vod->user?->coach_id === $user->id;
+
+        abort_unless($isOwner || $isCoachOfOwner, 403);
     }
 }

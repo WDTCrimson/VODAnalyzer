@@ -7,7 +7,7 @@ import {
     Eraser,
     Eye,
     Expand,
-    Map,
+    MapIcon,
     Maximize2,
     MessageSquare,
     MousePointer2,
@@ -33,9 +33,11 @@ import type {
     AnnotationPayload,
     GameAsset,
     Student,
+    StrategyElement,
     TimestampItem,
     VodDetail,
 } from '@/types';
+import StrategyModal from '@/components/strategy-modal';
 
 type Props = {
     vod: VodDetail;
@@ -170,6 +172,7 @@ function loadYouTubeApi() {
 
 export default function VodShow({ vod, timestamps, loLAssets, students }: Props) {
     const { auth } = usePage<{ auth: { user: { id: number; role: 'coach' | 'student' } } }>().props;
+    const isCoach = auth.user.role === 'coach';
     const readOnly = auth.user.role === 'student' && vod.user?.id !== auth.user.id;
 
     const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -181,7 +184,6 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
     const [duration, setDuration] = useState(vod.duration_seconds ?? 0);
     const [isPlaying, setIsPlaying] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
-    const [showMapOverlay, setShowMapOverlay] = useState(false);
     const [playbackRate, setPlaybackRate] = useState(1);
     const [selectedTimestampId, setSelectedTimestampId] = useState<
         number | null
@@ -205,6 +207,7 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
         new Set(vod.shared_with?.map((s) => s.id) ?? []),
     );
     const shareForm = useForm({ student_ids: [] as number[] });
+    const [showStrategyModal, setShowStrategyModal] = useState(false);
     const selectedTimestamp =
         timestamps.find((timestamp) => timestamp.id === selectedTimestampId) ??
         null;
@@ -422,6 +425,7 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
         context.clearRect(0, 0, canvas.width, canvas.height);
 
         selectedTimestamp?.annotations.forEach((annotation) => {
+            if (annotation.type === 'strategy') return;
             drawPayload(
                 context,
                 canvas,
@@ -599,7 +603,7 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
         const timer = window.setInterval(() => {
             const player = youtubePlayerRef.current;
 
-            if (!player) {
+            if (!player || typeof player.getCurrentTime !== 'function') {
                 return;
             }
 
@@ -1107,38 +1111,6 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                     </div>
                                 )}
 
-                                {showMapOverlay && hasVisualReviewSurface && (
-                                    <div className="pointer-events-none absolute inset-0 z-[9] flex items-center justify-center bg-black/30 p-6">
-                                        <div className="aspect-square h-[min(72vh,72vw)] max-h-[680px] rounded-lg border border-white/25 bg-zinc-950/85 p-4 shadow-2xl backdrop-blur">
-                                            {sortedAssets.maps[0]
-                                                ?.image_url ? (
-                                                <img
-                                                    src={
-                                                        sortedAssets.maps[0]
-                                                            .image_url
-                                                    }
-                                                    alt=""
-                                                    className="size-full rounded object-contain"
-                                                />
-                                            ) : (
-                                                <div className="relative size-full overflow-hidden rounded border border-white/20 bg-[#14221f]">
-                                                    <div className="absolute inset-[8%] rotate-45 rounded-[2rem] border border-emerald-300/40" />
-                                                    <div className="absolute top-[13%] left-[13%] size-20 rounded-full border border-cyan-300/50 bg-cyan-400/15" />
-                                                    <div className="absolute right-[13%] bottom-[13%] size-20 rounded-full border border-red-300/50 bg-red-400/15" />
-                                                    <div className="absolute top-[44%] left-[44%] size-16 rounded-full border border-amber-300/60 bg-amber-300/10" />
-                                                    <div className="absolute inset-x-[18%] top-1/2 h-px rotate-[-35deg] bg-emerald-300/40" />
-                                                    <div className="absolute inset-x-[18%] top-1/2 h-px rotate-[35deg] bg-emerald-300/40" />
-                                                    <div className="absolute inset-0 flex items-center justify-center bg-black/10 text-center text-sm font-medium text-zinc-100">
-                                                        {sortedAssets.maps[0]
-                                                            ?.name ??
-                                                            "Summoner's Rift"}
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                )}
-
                                 {/* Floating tool pill */}
                                 {!readOnly && !isFullscreen && hasVisualReviewSurface && (
                                     <div className="absolute left-1/2 bottom-[84px] z-20 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-white/[0.12] bg-[rgba(18,14,20,.74)] px-1.5 py-1.5 shadow-[0_18px_50px_rgba(0,0,0,.5)] backdrop-blur-md">
@@ -1383,21 +1355,15 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                                     </button>
                                                 ),
                                             )}
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    setShowMapOverlay(
-                                                        (v) => !v,
-                                                    )
-                                                }
-                                                className={cn(
-                                                    'ml-1 grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10',
-                                                    showMapOverlay &&
-                                                        'bg-white/[0.16]',
-                                                )}
-                                            >
-                                                <Map className="size-4" />
-                                            </button>
+                                            {!readOnly && sortedAssets.maps.length > 0 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowStrategyModal(true)}
+                                                    className="ml-1 grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10"
+                                                >
+                                                    <MapIcon className="size-4" />
+                                                </button>
+                                            )}
                                             <button
                                                 type="button"
                                                 onClick={toggleFullscreen}
@@ -1517,6 +1483,16 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                     >
                                         <Save className="size-4" />
                                         Save annotation
+                                    </button>
+                                )}
+                                {!readOnly && selectedTimestampId && sortedAssets.maps.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowStrategyModal(true)}
+                                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] px-3 py-1.5 text-[13px] font-medium text-[#a8a2b6] hover:text-[#f4f1f7] hover:bg-white/[0.06]"
+                                    >
+                                        <MapIcon className="size-4" />
+                                        Strategy
                                     </button>
                                 )}
                                 {!hasFrameAccurateMedia &&
@@ -1666,14 +1642,30 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                                 )}
                                             </div>
                                             {ts.annotations.length > 0 && (
-                                                <div className="mt-2.5 inline-flex items-center gap-2 rounded-lg border border-[rgba(251,44,77,0.32)] bg-[rgba(251,44,77,0.14)] px-2.5 py-1.5 text-[11px] text-[#fb2c4d]">
-                                                    <Pencil className="size-3" />
-                                                    {ts.annotations.length}{' '}
-                                                    {ts.annotations.length ===
-                                                    1
-                                                        ? 'drawing'
-                                                        : 'drawings'} on
-                                                    this frame
+                                                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                                                    {ts.annotations.some((a) => a.type === 'strategy') && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                setSelectedTimestampId(ts.id);
+                                                                setShowStrategyModal(true);
+                                                            }}
+                                                            className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(59,182,247,0.32)] bg-[rgba(59,182,247,0.14)] px-2.5 py-1.5 text-[11px] text-[#3bb6f7] hover:bg-[rgba(59,182,247,0.22)]"
+                                                        >
+                                                            <MapIcon className="size-3" />
+                                                            Strategy
+                                                        </button>
+                                                    )}
+                                                    {ts.annotations.some((a) => a.type !== 'strategy') && (
+                                                        <div className="inline-flex items-center gap-2 rounded-lg border border-[rgba(251,44,77,0.32)] bg-[rgba(251,44,77,0.14)] px-2.5 py-1.5 text-[11px] text-[#fb2c4d]">
+                                                            <Pencil className="size-3" />
+                                                            {ts.annotations.filter((a) => a.type !== 'strategy').length}{' '}
+                                                            {ts.annotations.filter((a) => a.type !== 'strategy').length === 1
+                                                                ? 'drawing'
+                                                                : 'drawings'}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             )}
                                             <div className="mt-2.5 flex items-center gap-3.5">
@@ -1758,6 +1750,23 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                     </div>
                 </div>
             </div>
+
+            <StrategyModal
+                open={showStrategyModal}
+                onClose={() => setShowStrategyModal(false)}
+                vodId={vod.id}
+                timestampId={selectedTimestampId}
+                currentTime={currentTime}
+                mapImageUrl={sortedAssets.maps[0]?.image_url ?? ''}
+                championAssets={sortedAssets.champions}
+                initialElements={
+                    selectedTimestamp?.annotations
+                        .filter((a) => a.type === 'strategy')
+                        .flatMap((a) => (a.payload as { elements?: StrategyElement[] }).elements ?? [])
+                        ?? []
+                }
+                readOnly={readOnly}
+            />
         </>
     );
 }
