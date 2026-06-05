@@ -33,11 +33,11 @@ import type {
     AnnotationPayload,
     GameAsset,
     Student,
-    StrategyElement,
     TimestampItem,
     VodDetail,
 } from '@/types';
 import StrategyModal from '@/components/strategy-modal';
+import type { StrategyElement } from '@/components/strategy-canvas';
 
 type Props = {
     vod: VodDetail;
@@ -670,7 +670,7 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
         });
 
         return {
-            champions: loLAssets.champions.slice(0, 32),
+            champions: loLAssets.champions,
             summonerSpells: loLAssets.summonerSpells.slice(0, 16),
             maps,
         };
@@ -1757,6 +1757,9 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                 vodId={vod.id}
                 timestampId={selectedTimestampId}
                 currentTime={currentTime}
+                existingAnnotationId={
+                    selectedTimestamp?.annotations.find((a) => a.type === 'strategy')?.id ?? null
+                }
                 mapImageUrl={sortedAssets.maps[0]?.image_url ?? ''}
                 championAssets={sortedAssets.champions}
                 initialElements={

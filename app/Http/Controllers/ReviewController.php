@@ -85,7 +85,6 @@ class ReviewController extends Controller
             ->where('type', $type)
             ->latest('version')
             ->orderBy('name')
-            ->limit($type === 'champion' ? 40 : 24)
             ->get()
             ->map(fn (GameAsset $asset) => [
                 'id' => $asset->id,

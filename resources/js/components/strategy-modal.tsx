@@ -10,6 +10,7 @@ type Props = {
     vodId: number;
     timestampId: number | null;
     currentTime?: number;
+    existingAnnotationId?: number | null;
     mapImageUrl: string;
     championAssets: GameAsset[];
     initialElements?: StrategyElement[];
@@ -22,6 +23,7 @@ export default function StrategyModal({
     vodId,
     timestampId,
     currentTime,
+    existingAnnotationId,
     mapImageUrl,
     championAssets,
     initialElements,
@@ -39,6 +41,25 @@ export default function StrategyModal({
     function handleSave() {
         if (elements.length === 0) return;
         setSaving(true);
+
+        if (existingAnnotationId) {
+            // Update existing strategy annotation
+            router.patch(
+                `/vods/${vodId}/annotations/${existingAnnotationId}`,
+                {
+                    payload: { elements },
+                    frame_time_seconds: null,
+                },
+                {
+                    preserveScroll: true,
+                    onFinish: () => {
+                        setSaving(false);
+                        onClose();
+                    },
+                },
+            );
+            return;
+        }
 
         if (timestampId) {
             router.post(
@@ -79,7 +100,7 @@ export default function StrategyModal({
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
-            <div className="flex h-[90vh] w-[90vw] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0c0b0f] shadow-2xl">
+            <div className="flex h-[96vh] w-[96vw] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0c0b0f] shadow-2xl">
                 {/* Header */}
                 <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
                     <div>
@@ -98,7 +119,11 @@ export default function StrategyModal({
                                 disabled={saving || elements.length === 0}
                                 className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-3 py-1.5 text-[13px] font-medium text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
                             >
-                                {saving ? 'Saving…' : 'Save strategy'}
+                                {saving
+                                    ? 'Saving…'
+                                    : existingAnnotationId
+                                      ? 'Update strategy'
+                                      : 'Save strategy'}
                             </button>
                         )}
                         <button
