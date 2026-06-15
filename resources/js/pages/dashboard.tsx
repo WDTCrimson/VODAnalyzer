@@ -3,14 +3,31 @@ import {
     Clock,
     Film,
     GraduationCap,
+    KeyRound,
     MessageSquare,
+    MoreHorizontal,
     Play,
     Plus,
+    Trash2,
     Users,
     X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { StudioNav } from '@/components/studio-nav';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import type { Player, VodSummary, Student } from '@/types';
 
 type TimestampItem = {
@@ -146,11 +163,12 @@ export default function Dashboard({ players, vods, timestamps, tagCounts, studen
     const fmax = focusData.length > 0 ? Math.max(...focusData.map((f) => f.n)) : 1;
 
     const [showAddStudent, setShowAddStudent] = useState(false);
-    const studentForm = useForm({
-        name: '',
-        email: '',
-        password: '',
-    });
+    const [resetTarget, setResetTarget] = useState<Student | null>(null);
+    const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
+
+    const studentForm = useForm({ name: '', email: '', password: '' });
+    const resetPasswordForm = useForm({ password: '' });
+    const deleteForm = useForm({});
 
     function submitStudent(e: React.FormEvent) {
         e.preventDefault();
@@ -159,6 +177,24 @@ export default function Dashboard({ players, vods, timestamps, tagCounts, studen
                 studentForm.reset();
                 setShowAddStudent(false);
             },
+        });
+    }
+
+    function submitResetPassword(e: React.FormEvent) {
+        e.preventDefault();
+        if (!resetTarget) return;
+        resetPasswordForm.post(`/students/${resetTarget.id}/password`, {
+            onSuccess: () => {
+                resetPasswordForm.reset();
+                setResetTarget(null);
+            },
+        });
+    }
+
+    function submitDelete() {
+        if (!deleteTarget) return;
+        deleteForm.delete(`/students/${deleteTarget.id}`, {
+            onSuccess: () => setDeleteTarget(null),
         });
     }
 
@@ -456,19 +492,61 @@ export default function Dashboard({ players, vods, timestamps, tagCounts, studen
                                         )}
 
                                         {students.length > 0 ? (
-                                            <div className="space-y-2">
-                                                {students.map((s) => (
-                                                    <div key={s.id} className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-[#0c0b0f] px-3 py-2.5">
-                                                        <span className="grid size-7 place-items-center rounded-full bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white">
-                                                            {s.name[0]}
-                                                        </span>
-                                                        <div className="min-w-0 flex-1">
-                                                            <div className="text-[13px] font-medium text-[#f4f1f7] truncate">{s.name}</div>
-                                                            <div className="text-[11px] text-[#6f6a80] truncate">{s.email}</div>
+                                            <>
+                                                <style>{`
+                                                    @keyframes studentFadeIn {
+                                                        from { opacity: 0; transform: translateY(6px); }
+                                                        to   { opacity: 1; transform: translateY(0); }
+                                                    }
+                                                `}</style>
+                                                <div className="space-y-2">
+                                                    {students.map((s, i) => (
+                                                        <div
+                                                            key={s.id}
+                                                            className="group relative flex items-center gap-3 rounded-xl border border-white/6 bg-[#0c0b0f] px-3 py-2.5 opacity-0 transition-colors hover:border-white/12 hover:bg-[#111018]"
+                                                            style={{
+                                                                animation: 'studentFadeIn 0.35s ease forwards',
+                                                                animationDelay: `${i * 65}ms`,
+                                                            }}
+                                                        >
+                                                            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-linear-to-br from-[#ff8094] to-crimson text-[11px] font-semibold text-white">
+                                                                {s.name[0]}
+                                                            </span>
+                                                            <div className="min-w-0 flex-1">
+                                                                <div className="text-[13px] font-medium text-[#f4f1f7] truncate">{s.name}</div>
+                                                                <div className="text-[11px] text-[#6f6a80] truncate">{s.email}</div>
+                                                            </div>
+                                                            <DropdownMenu>
+                                                                <DropdownMenuTrigger asChild>
+                                                                    <button className="grid size-6 place-items-center rounded-md text-[#6f6a80] opacity-0 transition-opacity group-hover:opacity-100 hover:bg-white/6 hover:text-[#a8a2b6]">
+                                                                        <MoreHorizontal className="size-3.5" />
+                                                                    </button>
+                                                                </DropdownMenuTrigger>
+                                                                <DropdownMenuContent
+                                                                    align="end"
+                                                                    className="min-w-39.5 border-white/8 bg-surface text-[#f4f1f7] shadow-xl shadow-black/50"
+                                                                >
+                                                                    <DropdownMenuItem
+                                                                        onClick={() => setResetTarget(s)}
+                                                                        className="cursor-pointer gap-2 text-[12.5px] text-[#a8a2b6] focus:bg-white/6 focus:text-[#f4f1f7]"
+                                                                    >
+                                                                        <KeyRound className="size-3.5" />
+                                                                        Reset password
+                                                                    </DropdownMenuItem>
+                                                                    <DropdownMenuSeparator className="bg-white/6" />
+                                                                    <DropdownMenuItem
+                                                                        onClick={() => setDeleteTarget(s)}
+                                                                        className="cursor-pointer gap-2 text-[12.5px] text-crimson focus:bg-[rgba(251,44,77,0.08)] focus:text-crimson"
+                                                                    >
+                                                                        <Trash2 className="size-3.5" />
+                                                                        Delete account
+                                                                    </DropdownMenuItem>
+                                                                </DropdownMenuContent>
+                                                            </DropdownMenu>
                                                         </div>
-                                                    </div>
-                                                ))}
-                                            </div>
+                                                    ))}
+                                                </div>
+                                            </>
                                         ) : (
                                             <div className="text-[13px] text-[#6f6a80]">
                                                 No students yet. Add your first student to start sharing VODs.
@@ -536,6 +614,84 @@ export default function Dashboard({ players, vods, timestamps, tagCounts, studen
                     </div>
                 </div>
             </div>
+
+            {/* Password Reset Dialog */}
+            <Dialog open={!!resetTarget} onOpenChange={(open) => { if (!open) { setResetTarget(null); resetPasswordForm.reset(); } }}>
+                <DialogContent className="border-white/8 bg-surface text-[#f4f1f7] sm:max-w-sm">
+                    <DialogHeader>
+                        <DialogTitle className="text-[15px] font-semibold text-[#f4f1f7]">
+                            Reset password
+                        </DialogTitle>
+                        <DialogDescription className="text-[12.5px] text-[#a8a2b6]">
+                            Set a new password for <strong className="text-[#f4f1f7]">{resetTarget?.name}</strong>. They'll be asked to set their own on next login.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={submitResetPassword} className="space-y-3">
+                        <div>
+                            <label className="mb-1 block text-[11px] font-medium text-[#a8a2b6]">New password</label>
+                            <input
+                                type="text"
+                                value={resetPasswordForm.data.password}
+                                onChange={(e) => resetPasswordForm.setData('password', e.target.value)}
+                                className="w-full rounded-lg border border-white/8 bg-[#0c0b0f] px-3 py-2 text-[13px] text-[#f4f1f7] placeholder-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.4)]"
+                                placeholder="Min. 8 characters"
+                                required
+                                minLength={8}
+                            />
+                            {resetPasswordForm.errors.password && (
+                                <p className="mt-1 text-[11px] text-crimson">{resetPasswordForm.errors.password}</p>
+                            )}
+                        </div>
+                        <div className="flex justify-end gap-2 pt-1">
+                            <button
+                                type="button"
+                                onClick={() => { setResetTarget(null); resetPasswordForm.reset(); }}
+                                className="rounded-full border border-white/8 px-3.5 py-1.5 text-[12px] font-medium text-[#a8a2b6] hover:bg-white/4 hover:text-[#f4f1f7]"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={resetPasswordForm.processing}
+                                className="inline-flex items-center gap-1.5 rounded-full bg-linear-to-br from-[#ff4d68] to-crimson px-4 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50 hover:from-[#ff5d75] hover:to-crimson"
+                            >
+                                {resetPasswordForm.processing ? 'Saving…' : 'Save password'}
+                            </button>
+                        </div>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Delete Confirm Dialog */}
+            <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+                <DialogContent className="border-white/8 bg-surface text-[#f4f1f7] sm:max-w-sm">
+                    <DialogHeader>
+                        <DialogTitle className="text-[15px] font-semibold text-[#f4f1f7]">
+                            Delete student account?
+                        </DialogTitle>
+                        <DialogDescription className="text-[12.5px] text-[#a8a2b6]">
+                            This will permanently remove <strong className="text-[#f4f1f7]">{deleteTarget?.name}</strong>'s account and all associated data. This cannot be undone.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="flex justify-end gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setDeleteTarget(null)}
+                            className="rounded-full border border-white/8 px-3.5 py-1.5 text-[12px] font-medium text-[#a8a2b6] hover:bg-white/4 hover:text-[#f4f1f7]"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            disabled={deleteForm.processing}
+                            onClick={submitDelete}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(251,44,77,0.25)] bg-[rgba(251,44,77,0.12)] px-4 py-1.5 text-[12px] font-semibold text-crimson disabled:opacity-50 hover:bg-[rgba(251,44,77,0.22)]"
+                        >
+                            {deleteForm.processing ? 'Deleting…' : 'Delete account'}
+                        </button>
+                    </div>
+                </DialogContent>
+            </Dialog>
         </>
     );
 }

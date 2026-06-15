@@ -27,7 +27,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('players', [PlayerController::class, 'store'])->name('players.store');
     Route::get('players/{player}', [PlayerController::class, 'show'])->name('players.show');
     Route::patch('players/{player}', [PlayerController::class, 'update'])->name('players.update');
+    Route::post('players/{player}/coach-notes', [PlayerController::class, 'storeCoachNote'])->name('players.coach-notes.store');
     Route::post('students', [StudentController::class, 'store'])->name('students.store');
+    Route::post('students/{student}/password', [StudentController::class, 'resetPassword'])->name('students.password.reset');
+    Route::delete('students/{student}', [StudentController::class, 'destroy'])->name('students.destroy');
     Route::get('sessions', [ReviewSessionController::class, 'index'])->name('sessions.index');
     Route::post('review-sessions', [ReviewSessionController::class, 'store'])->name('review-sessions.store');
 

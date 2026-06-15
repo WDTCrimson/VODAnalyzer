@@ -18,6 +18,7 @@ createInertiaApp({
             case name === 'vods/index':
             case name === 'vods/show':
             case name === 'players/index':
+            case name === 'players/show':
             case name === 'sessions/index':
                 return null;
             case name.startsWith('auth/'):

@@ -6,15 +6,28 @@ export type Player = {
     notes?: string | null;
     strengths?: string | null;
     weaknesses?: string | null;
-    improvement_items?: string[] | null;
-    champion_pool?: string[] | null;
-    map_pool?: string[] | null;
+    improvement_items?: ImprovementItem[] | null;
+    champion_pool?: PoolItem[] | null;
+    map_pool?: PoolItem[] | null;
     coach_notes?: Array<{
         body: string;
+        note_date?: string | null;
         created_at: string;
     }> | null;
     vods_count?: number;
     review_sessions_count?: number;
+};
+
+export type ImprovementItem = {
+    title: string;
+    progress: number;
+    status: 'todo' | 'in_progress' | 'done';
+};
+
+export type PoolItem = {
+    name: string;
+    proficiency: number;
+    notes?: string | null;
 };
 
 export type ReviewSession = {

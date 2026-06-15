@@ -18,6 +18,9 @@ class PlayerController extends Controller
                 ->withCount('vods')
                 ->orderBy('name')
                 ->get(),
+            'students' => $request->user()->isCoach()
+                ? $request->user()->students()->orderBy('name')->get(['id', 'name', 'email'])
+                : [],
         ]);
     }
 
@@ -64,11 +67,34 @@ class PlayerController extends Controller
             ])
             ->values();
 
+        $sixMonthsAgo = now()->subMonths(5)->startOfMonth();
+        $months = collect(range(0, 5))->map(fn ($i) => now()->subMonths(5 - $i)->format('Y-m'));
+
+        $timestampCounts = Timestamp::query()
+            ->whereHas('vod', fn ($q) => $q->where('player_id', $player->id))
+            ->where('created_at', '>=', $sixMonthsAgo)
+            ->get(['created_at'])
+            ->groupBy(fn ($t) => $t->created_at->format('Y-m'))
+            ->map->count();
+
+        $vodCounts = $player->vods()
+            ->where('created_at', '>=', $sixMonthsAgo)
+            ->get(['created_at'])
+            ->groupBy(fn ($v) => $v->created_at->format('Y-m'))
+            ->map->count();
+
+        $activityByMonth = $months->map(fn ($m) => [
+            'month' => $m,
+            'timestamps' => $timestampCounts->get($m, 0),
+            'vods' => $vodCounts->get($m, 0),
+        ])->values()->all();
+
         return Inertia::render('players/show', [
             'player' => $player,
             'vods' => $vods,
             'recentTimestamps' => $timestamps,
             'tagCounts' => $tagCounts,
+            'activityByMonth' => $activityByMonth,
         ]);
     }
 
@@ -102,22 +128,18 @@ class PlayerController extends Controller
             'strengths' => ['nullable', 'string'],
             'weaknesses' => ['nullable', 'string'],
             'improvement_items' => ['nullable', 'array'],
-            'improvement_items.*' => ['string', 'max:255'],
+            'improvement_items.*.title' => ['required_with:improvement_items', 'string', 'max:255'],
+            'improvement_items.*.progress' => ['required_with:improvement_items', 'integer', 'min:0', 'max:100'],
+            'improvement_items.*.status' => ['required_with:improvement_items', 'string', 'in:todo,in_progress,done'],
             'champion_pool' => ['nullable', 'array'],
-            'champion_pool.*' => ['string', 'max:255'],
+            'champion_pool.*.name' => ['required_with:champion_pool', 'string', 'max:255'],
+            'champion_pool.*.proficiency' => ['required_with:champion_pool', 'integer', 'min:0', 'max:5'],
+            'champion_pool.*.notes' => ['nullable', 'string', 'max:255'],
             'map_pool' => ['nullable', 'array'],
-            'map_pool.*' => ['string', 'max:255'],
-            'coach_note' => ['nullable', 'string'],
+            'map_pool.*.name' => ['required_with:map_pool', 'string', 'max:255'],
+            'map_pool.*.proficiency' => ['required_with:map_pool', 'integer', 'min:0', 'max:5'],
+            'map_pool.*.notes' => ['nullable', 'string', 'max:255'],
         ]);
-
-        $coachNotes = $player->coach_notes ?? [];
-
-        if (! empty($validated['coach_note'])) {
-            $coachNotes[] = [
-                'body' => $validated['coach_note'],
-                'created_at' => now()->toISOString(),
-            ];
-        }
 
         $player->update([
             'name' => $validated['name'],
@@ -129,9 +151,29 @@ class PlayerController extends Controller
             'improvement_items' => array_values($validated['improvement_items'] ?? []),
             'champion_pool' => array_values($validated['champion_pool'] ?? []),
             'map_pool' => array_values($validated['map_pool'] ?? []),
-            'coach_notes' => $coachNotes,
         ]);
 
         return back()->with('success', "{$player->name}'s profile was updated.");
+    }
+
+    public function storeCoachNote(Request $request, Player $player): RedirectResponse
+    {
+        abort_unless($player->user_id === $request->user()->id, 403);
+
+        $validated = $request->validate([
+            'body' => ['required', 'string'],
+            'note_date' => ['nullable', 'date'],
+        ]);
+
+        $coachNotes = $player->coach_notes ?? [];
+        $coachNotes[] = [
+            'body' => $validated['body'],
+            'note_date' => $validated['note_date'] ?? today()->toDateString(),
+            'created_at' => now()->toISOString(),
+        ];
+
+        $player->update(['coach_notes' => $coachNotes]);
+
+        return back()->with('success', 'Coach note added.');
     }
 }
