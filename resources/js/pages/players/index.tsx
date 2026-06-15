@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { Play, UserRound, Zap } from 'lucide-react';
 import { StudioNav } from '@/components/studio-nav';
 import type { Player } from '@/types';
@@ -14,14 +14,14 @@ export default function PlayersIndex({ players }: Props) {
             <div className="relative flex h-screen flex-col overflow-hidden bg-[#0c0b0f]">
                 <StudioNav active="players" />
 
-                <div className="relative z-[1] flex-1 min-h-0 overflow-auto">
+                <div className="relative z-[1] min-h-0 flex-1 overflow-auto">
                     <div className="p-7">
-                        <div className="flex items-end gap-5 mb-6">
+                        <div className="mb-6 flex items-end gap-5">
                             <div>
-                                <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#fb2c4d]">
+                                <span className="font-mono text-[10.5px] font-medium tracking-[0.26em] text-[#fb2c4d] uppercase">
                                     Roster
                                 </span>
-                                <h1 className="mt-2 font-display text-[32px] font-bold leading-none text-[#f4f1f7] whitespace-nowrap">
+                                <h1 className="mt-2 font-display text-[32px] leading-none font-bold whitespace-nowrap text-[#f4f1f7]">
                                     Players
                                 </h1>
                                 <p className="mt-2 text-[13px] text-[#a8a2b6]">
@@ -32,8 +32,9 @@ export default function PlayersIndex({ players }: Props) {
 
                         <div className="grid grid-cols-4 gap-4">
                             {players.map((player) => (
-                                <div
+                                <Link
                                     key={player.id}
+                                    href={`/players/${player.id}`}
                                     className="flex flex-col gap-4 rounded-[18px] border border-white/[0.08] bg-[#15131b] p-5"
                                 >
                                     <div className="flex items-center gap-3">
@@ -63,11 +64,11 @@ export default function PlayersIndex({ players }: Props) {
                                         </span>
                                     </div>
                                     {player.notes && (
-                                        <p className="text-[12.5px] text-[#6f6a80] line-clamp-2">
+                                        <p className="line-clamp-2 text-[12.5px] text-[#6f6a80]">
                                             {player.notes}
                                         </p>
                                     )}
-                                </div>
+                                </Link>
                             ))}
 
                             {players.length === 0 && (

@@ -25,6 +25,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('players', [PlayerController::class, 'index'])->name('players.index');
     Route::post('players', [PlayerController::class, 'store'])->name('players.store');
+    Route::get('players/{player}', [PlayerController::class, 'show'])->name('players.show');
+    Route::patch('players/{player}', [PlayerController::class, 'update'])->name('players.update');
     Route::post('students', [StudentController::class, 'store'])->name('students.store');
     Route::get('sessions', [ReviewSessionController::class, 'index'])->name('sessions.index');
     Route::post('review-sessions', [ReviewSessionController::class, 'store'])->name('review-sessions.store');

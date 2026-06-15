@@ -69,6 +69,7 @@ type YouTubePlayer = {
     getCurrentTime: () => number;
     getDuration: () => number;
     setPlaybackRate: (rate: number) => void;
+    setVolume: (volume: number) => void;
     getPlayerState: () => number;
     destroy: () => void;
 };
@@ -170,10 +171,18 @@ function loadYouTubeApi() {
     });
 }
 
-export default function VodShow({ vod, timestamps, loLAssets, students }: Props) {
-    const { auth } = usePage<{ auth: { user: { id: number; role: 'coach' | 'student' } } }>().props;
+export default function VodShow({
+    vod,
+    timestamps,
+    loLAssets,
+    students,
+}: Props) {
+    const { auth } = usePage<{
+        auth: { user: { id: number; role: 'coach' | 'student' } };
+    }>().props;
     const isCoach = auth.user.role === 'coach';
-    const readOnly = auth.user.role === 'student' && vod.user?.id !== auth.user.id;
+    const readOnly =
+        auth.user.role === 'student' && vod.user?.id !== auth.user.id;
 
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const reviewSurfaceRef = useRef<HTMLDivElement | null>(null);
@@ -211,6 +220,7 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
     const selectedTimestamp =
         timestamps.find((timestamp) => timestamp.id === selectedTimestampId) ??
         null;
+    const reviewMembers = vod.review_session?.members ?? [];
     const hasVisualReviewSurface = Boolean(
         vod.status === 'ready' && (vod.media_url || vod.embed_url),
     );
@@ -887,7 +897,7 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
     return (
         <>
             <Head title={vod.title} />
-            <div className="relative flex h-screen flex-col overflow-hidden bg-[#0c0b0f]">
+            <div className="relative flex min-h-screen flex-col overflow-x-hidden bg-[#0c0b0f]">
                 {/* Glow background */}
                 <div
                     className="pointer-events-none absolute inset-0 z-0"
@@ -899,10 +909,7 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
 
                 {/* Top bar */}
                 <div className="relative z-10 flex items-center gap-4 px-7 py-4">
-                    <Link
-                        href="/vods"
-                        className="flex items-center gap-2.5"
-                    >
+                    <Link href="/vods" className="flex items-center gap-2.5">
                         <span className="flex size-7.5 items-center justify-center rounded-lg bg-gradient-to-br from-[#ff5d75] to-[#fb2c4d] text-white shadow-lg shadow-[#fb2c4d]/45">
                             <Zap className="size-4" />
                         </span>
@@ -918,33 +925,40 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                     </div>
                     <div className="ml-auto flex items-center">
                         <div className="flex -space-x-2">
-                            {(vod.review_session?.members?.length ?? 0) > 0
-                                ? vod.review_session.members.slice(0, 4).map((m: { id: number; name: string }, i: number) => (
-                                      <span
-                                          key={m.id}
-                                          className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white"
-                                          style={{
-                                              background:
-                                                  i === 1
-                                                      ? 'linear-gradient(150deg, #9bd9ff, #3bb6f7)'
-                                                      : i === 2
-                                                        ? 'linear-gradient(150deg, #ffe0a3, #ffb13d)'
-                                                        : i === 3
-                                                          ? 'linear-gradient(150deg, #9bf0db, #2fd6a6)'
-                                                          : undefined,
-                                          }}
-                                      >
-                                          {m.name[0]}
-                                      </span>
-                                  ))
-                                : (
-                                      <span className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white">
-                                          {(vod.player?.name ?? 'U')[0]}
-                                      </span>
-                                  )}
-                            {(vod.review_session?.members?.length ?? 0) > 4 && (
+                            {reviewMembers.length > 0 ? (
+                                reviewMembers
+                                    .slice(0, 4)
+                                    .map(
+                                        (
+                                            m: { id: number; name: string },
+                                            i: number,
+                                        ) => (
+                                            <span
+                                                key={m.id}
+                                                className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white"
+                                                style={{
+                                                    background:
+                                                        i === 1
+                                                            ? 'linear-gradient(150deg, #9bd9ff, #3bb6f7)'
+                                                            : i === 2
+                                                              ? 'linear-gradient(150deg, #ffe0a3, #ffb13d)'
+                                                              : i === 3
+                                                                ? 'linear-gradient(150deg, #9bf0db, #2fd6a6)'
+                                                                : undefined,
+                                                }}
+                                            >
+                                                {m.name[0]}
+                                            </span>
+                                        ),
+                                    )
+                            ) : (
+                                <span className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white">
+                                    {(vod.player?.name ?? 'U')[0]}
+                                </span>
+                            )}
+                            {reviewMembers.length > 4 && (
                                 <span className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-[#221e2c] text-[11px] font-semibold text-[#a8a2b6]">
-                                    +{vod.review_session.members.length - 4}
+                                    +{reviewMembers.length - 4}
                                 </span>
                             )}
                         </div>
@@ -962,11 +976,14 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                         notes: ts.notes,
                                         time_seconds: ts.time_seconds,
                                         tags: ts.tags,
-                                        annotations: ts.annotations.map((a) => ({
-                                            type: a.type,
-                                            frame_time_seconds: a.frame_time_seconds,
-                                            payload: a.payload,
-                                        })),
+                                        annotations: ts.annotations.map(
+                                            (a) => ({
+                                                type: a.type,
+                                                frame_time_seconds:
+                                                    a.frame_time_seconds,
+                                                payload: a.payload,
+                                            }),
+                                        ),
                                     })),
                                     exported_at: new Date().toISOString(),
                                 };
@@ -1004,13 +1021,13 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                 </div>
 
                 {/* Main body */}
-                <div className="relative z-[1] grid min-h-0 flex-1 grid-cols-[1fr_400px] gap-6 px-7 pb-6">
+                <div className="relative z-[1] grid flex-1 grid-cols-[minmax(0,1fr)_400px] items-start gap-6 px-7 pb-6">
                     {/* Left: video area */}
                     <div className="flex min-w-0 flex-col">
-                        <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#fb2c4d]">
+                        <span className="font-mono text-[10.5px] font-medium tracking-[0.26em] text-[#fb2c4d] uppercase">
                             Review Session · {timestamps.length} notes
                         </span>
-                        <h1 className="mt-2 font-display text-[34px] font-bold leading-tight text-[#f4f1f7] whitespace-nowrap">
+                        <h1 className="mt-2 font-display text-[34px] leading-tight font-bold whitespace-nowrap text-[#f4f1f7]">
                             {vod.title}
                         </h1>
                         <div className="mt-3.5 flex flex-wrap items-center gap-3.5">
@@ -1112,109 +1129,118 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                 )}
 
                                 {/* Floating tool pill */}
-                                {!readOnly && !isFullscreen && hasVisualReviewSurface && (
-                                    <div className="absolute left-1/2 bottom-[84px] z-20 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-white/[0.12] bg-[rgba(18,14,20,.74)] px-1.5 py-1.5 shadow-[0_18px_50px_rgba(0,0,0,.5)] backdrop-blur-md">
-                                        {toolButtons.map((t) => (
+                                {!readOnly &&
+                                    !isFullscreen &&
+                                    hasVisualReviewSurface && (
+                                        <div className="absolute bottom-[84px] left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-white/[0.12] bg-[rgba(18,14,20,.74)] px-1.5 py-1.5 shadow-[0_18px_50px_rgba(0,0,0,.5)] backdrop-blur-md">
+                                            {toolButtons.map((t) => (
+                                                <button
+                                                    key={t.id}
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setTool(t.id)
+                                                    }
+                                                    className={cn(
+                                                        'grid size-9 place-items-center rounded-[10px] transition-colors',
+                                                        tool === t.id
+                                                            ? 'bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white'
+                                                            : 'text-white/70 hover:bg-white/[0.08] hover:text-white',
+                                                    )}
+                                                >
+                                                    {t.icon}
+                                                </button>
+                                            ))}
+                                            <div className="mx-1 h-[22px] w-px bg-white/[0.14]" />
+                                            {colors.map((c, i) => (
+                                                <button
+                                                    key={c}
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setDrawColor(c)
+                                                    }
+                                                    className="size-[17px] rounded-[5px] border border-white/[0.18]"
+                                                    style={{
+                                                        background: c,
+                                                        boxShadow:
+                                                            drawColor === c
+                                                                ? '0 0 0 2px #fff'
+                                                                : 'none',
+                                                    }}
+                                                />
+                                            ))}
+                                            <div className="mx-1 h-[22px] w-px bg-white/[0.14]" />
                                             <button
-                                                key={t.id}
                                                 type="button"
-                                                onClick={() => setTool(t.id)}
-                                                className={cn(
-                                                    'grid size-9 place-items-center rounded-[10px] transition-colors',
-                                                    tool === t.id
-                                                        ? 'bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white'
-                                                        : 'text-white/70 hover:bg-white/[0.08] hover:text-white',
-                                                )}
-                                            >
-                                                {t.icon}
-                                            </button>
-                                        ))}
-                                        <div className="mx-1 h-[22px] w-px bg-white/[0.14]" />
-                                        {colors.map((c, i) => (
-                                            <button
-                                                key={c}
-                                                type="button"
-                                                onClick={() =>
-                                                    setDrawColor(c)
-                                                }
-                                                className="size-[17px] rounded-[5px] border border-white/[0.18]"
-                                                style={{
-                                                    background: c,
-                                                    boxShadow:
-                                                        drawColor === c
-                                                            ? '0 0 0 2px #fff'
-                                                            : 'none',
+                                                onClick={() => {
+                                                    setDraftStrokes([]);
+                                                    setDraftArrowStrokes([]);
+                                                    setActiveStroke(null);
+                                                    setActiveArrowStroke(null);
+                                                    setLaserStrokes([]);
                                                 }}
-                                            />
-                                        ))}
-                                        <div className="mx-1 h-[22px] w-px bg-white/[0.14]" />
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setDraftStrokes([]);
-                                                setDraftArrowStrokes([]);
-                                                setActiveStroke(null);
-                                                setActiveArrowStroke(null);
-                                                setLaserStrokes([]);
-                                            }}
-                                            className="grid size-9 place-items-center rounded-[10px] text-white/70 hover:bg-white/[0.08] hover:text-white"
-                                        >
-                                            <Trash2 className="size-[18px]" />
-                                        </button>
-                                    </div>
-                                )}
+                                                className="grid size-9 place-items-center rounded-[10px] text-white/70 hover:bg-white/[0.08] hover:text-white"
+                                            >
+                                                <Trash2 className="size-[18px]" />
+                                            </button>
+                                        </div>
+                                    )}
 
                                 {/* Fullscreen side toolbar (widths + presets) */}
-                                {!readOnly && isFullscreen && hasVisualReviewSurface && (
-                                    <div className="absolute top-4 left-4 z-20 flex max-h-[calc(100vh-120px)] flex-col overflow-y-auto rounded-xl border border-white/[0.08] bg-[rgba(12,8,12,.75)] shadow-lg backdrop-blur-md">
-                                        {lineWidths.map((w) => (
-                                            <button
-                                                key={w}
-                                                type="button"
-                                                onClick={() => setLineWidth(w)}
-                                                className={cn(
-                                                    'flex size-10 items-center justify-center text-xs text-white/70 hover:bg-white/[0.08]',
-                                                    lineWidth === w &&
-                                                        'bg-[#fb2c4d] text-white hover:bg-[#fb2c4d]',
-                                                )}
-                                            >
-                                                {w}
-                                            </button>
-                                        ))}
-                                        <div className="h-px bg-white/[0.08]" />
-                                        {(
-                                            [
-                                                'short',
-                                                'medium',
-                                                'long',
-                                            ] as LaserFadePreset[]
-                                        ).map((preset) => (
-                                            <button
-                                                key={preset}
-                                                type="button"
-                                                onClick={() =>
-                                                    setLaserFadePreset(preset)
-                                                }
-                                                className={cn(
-                                                    'flex h-9 w-10 items-center justify-center text-[10px] uppercase text-white/70 hover:bg-white/[0.08]',
-                                                    laserFadePreset ===
-                                                        preset &&
-                                                        'bg-[#fb2c4d] text-white hover:bg-[#fb2c4d]',
-                                                )}
-                                            >
-                                                {preset[0]}
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
+                                {!readOnly &&
+                                    isFullscreen &&
+                                    hasVisualReviewSurface && (
+                                        <div className="absolute top-4 left-4 z-20 flex max-h-[calc(100vh-120px)] flex-col overflow-y-auto rounded-xl border border-white/[0.08] bg-[rgba(12,8,12,.75)] shadow-lg backdrop-blur-md">
+                                            {lineWidths.map((w) => (
+                                                <button
+                                                    key={w}
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setLineWidth(w)
+                                                    }
+                                                    className={cn(
+                                                        'flex size-10 items-center justify-center text-xs text-white/70 hover:bg-white/[0.08]',
+                                                        lineWidth === w &&
+                                                            'bg-[#fb2c4d] text-white hover:bg-[#fb2c4d]',
+                                                    )}
+                                                >
+                                                    {w}
+                                                </button>
+                                            ))}
+                                            <div className="h-px bg-white/[0.08]" />
+                                            {(
+                                                [
+                                                    'short',
+                                                    'medium',
+                                                    'long',
+                                                ] as LaserFadePreset[]
+                                            ).map((preset) => (
+                                                <button
+                                                    key={preset}
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setLaserFadePreset(
+                                                            preset,
+                                                        )
+                                                    }
+                                                    className={cn(
+                                                        'flex h-9 w-10 items-center justify-center text-[10px] text-white/70 uppercase hover:bg-white/[0.08]',
+                                                        laserFadePreset ===
+                                                            preset &&
+                                                            'bg-[#fb2c4d] text-white hover:bg-[#fb2c4d]',
+                                                    )}
+                                                >
+                                                    {preset[0]}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
 
                                 {/* Timecode overlay */}
                                 {hasVisualReviewSurface && (
-                                    <span className="absolute left-4 top-4 z-10 rounded-full border border-white/[0.08] bg-[rgba(12,8,12,.55)] px-2.5 py-1 font-mono text-[11px] tracking-wide text-white backdrop-blur-md">
+                                    <span className="absolute top-4 left-4 z-10 rounded-full border border-white/[0.08] bg-[rgba(12,8,12,.55)] px-2.5 py-1 font-mono text-[11px] tracking-wide text-white backdrop-blur-md">
                                         {formatTime(currentTime)}
                                     </span>
                                 )}
-
                             </div>
 
                             {/* Player controls bar — below video in normal mode, overlaid in fullscreen */}
@@ -1224,15 +1250,19 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                     <div
                                         className="relative mb-2.5 flex h-3.5 cursor-pointer items-center"
                                         onClick={(e) => {
-                                            const rect = e.currentTarget.getBoundingClientRect();
+                                            const rect =
+                                                e.currentTarget.getBoundingClientRect();
                                             const x = e.clientX - rect.left;
-                                            const pct = Math.max(0, Math.min(1, x / rect.width));
+                                            const pct = Math.max(
+                                                0,
+                                                Math.min(1, x / rect.width),
+                                            );
                                             seek(pct * duration);
                                         }}
                                     >
                                         <div className="absolute inset-x-0 h-1 rounded-full bg-white/[0.16]" />
                                         <div
-                                            className="absolute h-1 rounded-full pointer-events-none"
+                                            className="pointer-events-none absolute h-1 rounded-full"
                                             style={{
                                                 width: `${duration > 0 ? (currentTime / duration) * 100 : 0}%`,
                                                 background:
@@ -1249,25 +1279,22 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                                     setSelectedTimestampId(
                                                         ts.id,
                                                     );
-                                                    seek(
-                                                        ts.time_seconds,
-                                                    );
+                                                    seek(ts.time_seconds);
                                                 }}
                                                 className="absolute top-1/2 size-[9px] -translate-y-1/2 rounded-full border-2 border-[rgba(10,8,12,.6)]"
                                                 style={{
                                                     left: `${duration > 0 ? (ts.time_seconds / duration) * 100 : 0}%`,
                                                     transform:
                                                         'translate(-50%, -50%)',
-                                                    background:
-                                                        categoryDot(
-                                                            ts.tags,
-                                                        ),
+                                                    background: categoryDot(
+                                                        ts.tags,
+                                                    ),
                                                 }}
                                                 title={ts.label}
                                             />
                                         ))}
                                         <div
-                                            className="absolute size-[13px] -translate-x-1/2 rounded-full bg-white pointer-events-none"
+                                            className="pointer-events-none absolute size-[13px] -translate-x-1/2 rounded-full bg-white"
                                             style={{
                                                 left: `${duration > 0 ? (currentTime / duration) * 100 : 0}%`,
                                                 boxShadow:
@@ -1311,7 +1338,9 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                         <div className="ml-auto flex items-center gap-1">
                                             <button
                                                 type="button"
-                                                onClick={() => setIsMuted((m) => !m)}
+                                                onClick={() =>
+                                                    setIsMuted((m) => !m)
+                                                }
                                                 className="grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10"
                                             >
                                                 {isMuted || volume === 0 ? (
@@ -1327,9 +1356,12 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                                 step={0.01}
                                                 value={isMuted ? 0 : volume}
                                                 onChange={(e) => {
-                                                    const v = Number(e.target.value);
+                                                    const v = Number(
+                                                        e.target.value,
+                                                    );
                                                     setVolume(v);
-                                                    if (v > 0 && isMuted) setIsMuted(false);
+                                                    if (v > 0 && isMuted)
+                                                        setIsMuted(false);
                                                 }}
                                                 className="w-20 cursor-pointer accent-[#fb2c4d]"
                                                 aria-label="Volume"
@@ -1340,9 +1372,7 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                                         key={r}
                                                         type="button"
                                                         onClick={() =>
-                                                            setPlaybackRate(
-                                                                r,
-                                                            )
+                                                            setPlaybackRate(r)
                                                         }
                                                         className={cn(
                                                             'rounded-md px-2 py-1 font-mono text-[11px] text-white/65',
@@ -1355,15 +1385,21 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                                     </button>
                                                 ),
                                             )}
-                                            {!readOnly && sortedAssets.maps.length > 0 && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setShowStrategyModal(true)}
-                                                    className="ml-1 grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10"
-                                                >
-                                                    <MapIcon className="size-4" />
-                                                </button>
-                                            )}
+                                            {!readOnly &&
+                                                sortedAssets.maps.length >
+                                                    0 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setShowStrategyModal(
+                                                                true,
+                                                            )
+                                                        }
+                                                        className="ml-1 grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10"
+                                                    >
+                                                        <MapIcon className="size-4" />
+                                                    </button>
+                                                )}
                                             <button
                                                 type="button"
                                                 onClick={toggleFullscreen}
@@ -1392,7 +1428,7 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                                 ? 'border-transparent bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white'
                                                 : 'border-white/[0.08] text-[#a8a2b6] hover:text-[#f4f1f7]',
                                             !hasVisualReviewSurface &&
-                                                'opacity-50 cursor-not-allowed',
+                                                'cursor-not-allowed opacity-50',
                                         )}
                                     >
                                         {t.icon}
@@ -1485,16 +1521,20 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                         Save annotation
                                     </button>
                                 )}
-                                {!readOnly && selectedTimestampId && sortedAssets.maps.length > 0 && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowStrategyModal(true)}
-                                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] px-3 py-1.5 text-[13px] font-medium text-[#a8a2b6] hover:text-[#f4f1f7] hover:bg-white/[0.06]"
-                                    >
-                                        <MapIcon className="size-4" />
-                                        Strategy
-                                    </button>
-                                )}
+                                {!readOnly &&
+                                    selectedTimestampId &&
+                                    sortedAssets.maps.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setShowStrategyModal(true)
+                                            }
+                                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] px-3 py-1.5 text-[13px] font-medium text-[#a8a2b6] hover:bg-white/[0.06] hover:text-[#f4f1f7]"
+                                        >
+                                            <MapIcon className="size-4" />
+                                            Strategy
+                                        </button>
+                                    )}
                                 {!hasFrameAccurateMedia &&
                                     hasVisualReviewSurface && (
                                         <p className="text-[13px] text-[#a8a2b6]">
@@ -1514,7 +1554,7 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                     </div>
 
                     {/* Right: conversation sidebar */}
-                    <div className="flex min-h-0 flex-col overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#15131b]">
+                    <div className="flex max-h-[calc(100vh-8rem)] min-h-[420px] flex-col overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#15131b]">
                         <div className="flex items-center gap-2.5 border-b border-white/[0.08] px-5 py-4">
                             <MessageSquare className="size-[17px] text-[#fb2c4d]" />
                             <span className="text-base font-semibold text-[#f4f1f7]">
@@ -1526,7 +1566,7 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                     View-only
                                 </span>
                             )}
-                            <span className="ml-auto font-mono text-[11px] text-[#fb2c4d] bg-[rgba(251,44,77,0.14)] px-2 py-0.5 rounded-full">
+                            <span className="ml-auto rounded-full bg-[rgba(251,44,77,0.14)] px-2 py-0.5 font-mono text-[11px] text-[#fb2c4d]">
                                 {timestamps.length}
                             </span>
                         </div>
@@ -1535,26 +1575,44 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                             <div className="border-b border-white/[0.08] px-5 py-3">
                                 <button
                                     type="button"
-                                    onClick={() => setShowSharePanel(!showSharePanel)}
+                                    onClick={() =>
+                                        setShowSharePanel(!showSharePanel)
+                                    }
                                     className="flex w-full items-center gap-2 text-[12.5px] font-medium text-[#a8a2b6] hover:text-[#f4f1f7]"
                                 >
                                     <Users className="size-4" />
-                                    Shared with {vod.shared_with?.length ?? 0} student{vod.shared_with?.length === 1 ? '' : 's'}
-                                    <ChevronRight className={cn('ml-auto size-4 transition-transform', showSharePanel && 'rotate-90')} />
+                                    Shared with {vod.shared_with?.length ??
+                                        0}{' '}
+                                    student
+                                    {vod.shared_with?.length === 1 ? '' : 's'}
+                                    <ChevronRight
+                                        className={cn(
+                                            'ml-auto size-4 transition-transform',
+                                            showSharePanel && 'rotate-90',
+                                        )}
+                                    />
                                 </button>
                                 {showSharePanel && (
                                     <form
                                         onSubmit={(e) => {
                                             e.preventDefault();
                                             shareForm.transform(() => ({
-                                                student_ids: Array.from(selectedStudentIds),
+                                                student_ids:
+                                                    Array.from(
+                                                        selectedStudentIds,
+                                                    ),
                                             }));
-                                            shareForm.post(`/vods/${vod.id}/share`, {
-                                                preserveScroll: true,
-                                                onSuccess: () => {
-                                                    setShowSharePanel(false);
+                                            shareForm.post(
+                                                `/vods/${vod.id}/share`,
+                                                {
+                                                    preserveScroll: true,
+                                                    onSuccess: () => {
+                                                        setShowSharePanel(
+                                                            false,
+                                                        );
+                                                    },
                                                 },
-                                            });
+                                            );
                                         }}
                                         className="mt-2.5 space-y-1.5"
                                     >
@@ -1565,14 +1623,30 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                             >
                                                 <input
                                                     type="checkbox"
-                                                    checked={selectedStudentIds.has(s.id)}
+                                                    checked={selectedStudentIds.has(
+                                                        s.id,
+                                                    )}
                                                     onChange={(e) => {
-                                                        setSelectedStudentIds((prev) => {
-                                                            const next = new Set(prev);
-                                                            if (e.target.checked) next.add(s.id);
-                                                            else next.delete(s.id);
-                                                            return next;
-                                                        });
+                                                        setSelectedStudentIds(
+                                                            (prev) => {
+                                                                const next =
+                                                                    new Set(
+                                                                        prev,
+                                                                    );
+                                                                if (
+                                                                    e.target
+                                                                        .checked
+                                                                )
+                                                                    next.add(
+                                                                        s.id,
+                                                                    );
+                                                                else
+                                                                    next.delete(
+                                                                        s.id,
+                                                                    );
+                                                                return next;
+                                                            },
+                                                        );
                                                     }}
                                                     className="size-3.5 rounded border-white/[0.12] bg-[#0c0b0f] text-[#fb2c4d] accent-[#fb2c4d]"
                                                 />
@@ -1587,7 +1661,9 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                             disabled={shareForm.processing}
                                             className="mt-1 w-full rounded-lg bg-gradient-to-br from-[#ff4d68] to-[#e11d48] py-1.5 text-[12px] font-semibold text-white hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
                                         >
-                                            {shareForm.processing ? 'Saving...' : 'Save sharing'}
+                                            {shareForm.processing
+                                                ? 'Saving...'
+                                                : 'Save sharing'}
                                         </button>
                                     </form>
                                 )}
@@ -1623,7 +1699,7 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                         </span>
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-center gap-2">
-                                                <span className="text-[13.5px] font-semibold text-[#f4f1f7] whitespace-nowrap">
+                                                <span className="text-[13.5px] font-semibold whitespace-nowrap text-[#f4f1f7]">
                                                     {vod.player?.name ??
                                                         'Unassigned'}
                                                 </span>
@@ -1636,20 +1712,28 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                             <div className="mt-2 text-[13.5px] leading-relaxed text-[#dcd9e6]">
                                                 {ts.label}
                                                 {ts.notes && (
-                                                    <span className="block mt-1 text-[#a8a2b6]">
+                                                    <span className="mt-1 block text-[#a8a2b6]">
                                                         {ts.notes}
                                                     </span>
                                                 )}
                                             </div>
                                             {ts.annotations.length > 0 && (
                                                 <div className="mt-2.5 flex flex-wrap gap-1.5">
-                                                    {ts.annotations.some((a) => a.type === 'strategy') && (
+                                                    {ts.annotations.some(
+                                                        (a) =>
+                                                            a.type ===
+                                                            'strategy',
+                                                    ) && (
                                                         <button
                                                             type="button"
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
-                                                                setSelectedTimestampId(ts.id);
-                                                                setShowStrategyModal(true);
+                                                                setSelectedTimestampId(
+                                                                    ts.id,
+                                                                );
+                                                                setShowStrategyModal(
+                                                                    true,
+                                                                );
                                                             }}
                                                             className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(59,182,247,0.32)] bg-[rgba(59,182,247,0.14)] px-2.5 py-1.5 text-[11px] text-[#3bb6f7] hover:bg-[rgba(59,182,247,0.22)]"
                                                         >
@@ -1657,11 +1741,25 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                                             Strategy
                                                         </button>
                                                     )}
-                                                    {ts.annotations.some((a) => a.type !== 'strategy') && (
+                                                    {ts.annotations.some(
+                                                        (a) =>
+                                                            a.type !==
+                                                            'strategy',
+                                                    ) && (
                                                         <div className="inline-flex items-center gap-2 rounded-lg border border-[rgba(251,44,77,0.32)] bg-[rgba(251,44,77,0.14)] px-2.5 py-1.5 text-[11px] text-[#fb2c4d]">
                                                             <Pencil className="size-3" />
-                                                            {ts.annotations.filter((a) => a.type !== 'strategy').length}{' '}
-                                                            {ts.annotations.filter((a) => a.type !== 'strategy').length === 1
+                                                            {
+                                                                ts.annotations.filter(
+                                                                    (a) =>
+                                                                        a.type !==
+                                                                        'strategy',
+                                                                ).length
+                                                            }{' '}
+                                                            {ts.annotations.filter(
+                                                                (a) =>
+                                                                    a.type !==
+                                                                    'strategy',
+                                                            ).length === 1
                                                                 ? 'drawing'
                                                                 : 'drawings'}
                                                         </div>
@@ -1689,7 +1787,9 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                         {readOnly ? (
                             <div className="flex items-center justify-center gap-2 border-t border-white/[0.08] bg-[#1c1925] px-4 py-4 text-[12.5px] text-[#6f6a80]">
                                 <Eye className="size-4 text-[#a8a2b6]" />
-                                View-only mode — only {vod.user?.name ?? 'the coach'} can add timestamps
+                                View-only mode — only{' '}
+                                {vod.user?.name ?? 'the coach'} can add
+                                timestamps
                             </div>
                         ) : (
                             <form
@@ -1711,7 +1811,7 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                                 e.target.value,
                                             )
                                         }
-                                        className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
+                                        className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] outline-none placeholder:text-[#6f6a80] focus:border-[rgba(251,44,77,0.32)]"
                                     />
                                     <input
                                         type="text"
@@ -1723,7 +1823,7 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                                 e.target.value,
                                             )
                                         }
-                                        className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
+                                        className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] outline-none placeholder:text-[#6f6a80] focus:border-[rgba(251,44,77,0.32)]"
                                     />
                                     <input
                                         type="text"
@@ -1735,13 +1835,13 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                                                 e.target.value,
                                             )
                                         }
-                                        className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
+                                        className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] outline-none placeholder:text-[#6f6a80] focus:border-[rgba(251,44,77,0.32)]"
                                     />
                                 </div>
                                 <button
                                     type="submit"
                                     disabled={timestampForm.processing}
-                                    className="shrink-0 grid size-9 place-items-center rounded-[10px] bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
+                                    className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
                                 >
                                     <Plus className="size-4" />
                                 </button>
@@ -1758,15 +1858,20 @@ export default function VodShow({ vod, timestamps, loLAssets, students }: Props)
                 timestampId={selectedTimestampId}
                 currentTime={currentTime}
                 existingAnnotationId={
-                    selectedTimestamp?.annotations.find((a) => a.type === 'strategy')?.id ?? null
+                    selectedTimestamp?.annotations.find(
+                        (a) => a.type === 'strategy',
+                    )?.id ?? null
                 }
                 mapImageUrl={sortedAssets.maps[0]?.image_url ?? ''}
                 championAssets={sortedAssets.champions}
                 initialElements={
                     selectedTimestamp?.annotations
                         .filter((a) => a.type === 'strategy')
-                        .flatMap((a) => (a.payload as { elements?: StrategyElement[] }).elements ?? [])
-                        ?? []
+                        .flatMap(
+                            (a) =>
+                                (a.payload as { elements?: StrategyElement[] })
+                                    .elements ?? [],
+                        ) ?? []
                 }
                 readOnly={readOnly}
             />

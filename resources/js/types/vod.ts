@@ -3,7 +3,18 @@ export type Player = {
     name: string;
     handle?: string | null;
     primary_game?: string;
+    notes?: string | null;
+    strengths?: string | null;
+    weaknesses?: string | null;
+    improvement_items?: string[] | null;
+    champion_pool?: string[] | null;
+    map_pool?: string[] | null;
+    coach_notes?: Array<{
+        body: string;
+        created_at: string;
+    }> | null;
     vods_count?: number;
+    review_sessions_count?: number;
 };
 
 export type ReviewSession = {
@@ -12,6 +23,12 @@ export type ReviewSession = {
     game: string;
     share_token?: string;
     player?: Player | null;
+    vods_count?: number;
+    last_reviewed_at?: string | null;
+    members?: Array<{
+        id: number;
+        name: string;
+    }>;
 };
 
 export type Student = {
