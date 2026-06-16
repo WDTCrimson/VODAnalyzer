@@ -1,19 +1,16 @@
-import { Form, Head, usePage } from '@inertiajs/react';
-import { Link } from '@inertiajs/react';
+import { Form, Head, Link, usePage } from '@inertiajs/react';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import DeleteUser from '@/components/delete-user';
-import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { edit } from '@/routes/profile';
 import { send } from '@/routes/verification';
 import type { Auth } from '@/types';
 
 type PageProps = {
     auth: Auth;
 };
+
+const inputClass =
+    'h-9 w-full rounded-xl border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]';
 
 export default function Profile({
     mustVerifyEmail,
@@ -28,111 +25,98 @@ export default function Profile({
         <>
             <Head title="Profile settings" />
 
-            <h1 className="sr-only">Profile settings</h1>
+            <div className="space-y-8">
+                {/* Profile section */}
+                <div className="rounded-[18px] border border-white/[0.08] bg-[#15131b] p-6">
+                    <div className="mb-6">
+                        <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#fb2c4d]">
+                            Profile
+                        </span>
+                        <h2 className="mt-1.5 text-[16px] font-semibold text-[#f4f1f7]">
+                            Personal information
+                        </h2>
+                        <p className="mt-1 text-[13px] text-[#a8a2b6]">
+                            Update your display name and email address
+                        </p>
+                    </div>
 
-            <div className="space-y-6">
-                <Heading
-                    variant="small"
-                    title="Profile"
-                    description="Update your name and email address"
-                />
+                    <Form
+                        {...ProfileController.update.form()}
+                        options={{ preserveScroll: true }}
+                        className="space-y-4"
+                    >
+                        {({ processing, errors }) => (
+                            <>
+                                <div className="grid gap-1.5">
+                                    <label className="text-[12px] font-medium text-[#a8a2b6]">
+                                        Name
+                                    </label>
+                                    <input
+                                        id="name"
+                                        name="name"
+                                        className={inputClass}
+                                        defaultValue={auth.user.name}
+                                        required
+                                        autoComplete="name"
+                                        placeholder="Full name"
+                                    />
+                                    <InputError message={errors.name} />
+                                </div>
 
-                <Form
-                    {...ProfileController.update.form()}
-                    options={{
-                        preserveScroll: true,
-                    }}
-                    className="space-y-6"
-                >
-                    {({ processing, errors }) => (
-                        <>
-                            <div className="grid gap-2">
-                                <Label htmlFor="name">Name</Label>
+                                <div className="grid gap-1.5">
+                                    <label className="text-[12px] font-medium text-[#a8a2b6]">
+                                        Email address
+                                    </label>
+                                    <input
+                                        id="email"
+                                        name="email"
+                                        type="email"
+                                        className={inputClass}
+                                        defaultValue={auth.user.email}
+                                        required
+                                        autoComplete="username"
+                                        placeholder="Email address"
+                                    />
+                                    <InputError message={errors.email} />
+                                </div>
 
-                                <Input
-                                    id="name"
-                                    className="mt-1 block w-full"
-                                    defaultValue={auth.user.name}
-                                    name="name"
-                                    required
-                                    autoComplete="name"
-                                    placeholder="Full name"
-                                />
-
-                                <InputError
-                                    className="mt-2"
-                                    message={errors.name}
-                                />
-                            </div>
-
-                            <div className="grid gap-2">
-                                <Label htmlFor="email">Email address</Label>
-
-                                <Input
-                                    id="email"
-                                    type="email"
-                                    className="mt-1 block w-full"
-                                    defaultValue={auth.user.email}
-                                    name="email"
-                                    required
-                                    autoComplete="username"
-                                    placeholder="Email address"
-                                />
-
-                                <InputError
-                                    className="mt-2"
-                                    message={errors.email}
-                                />
-                            </div>
-
-                            {mustVerifyEmail &&
-                                auth.user.email_verified_at === null && (
-                                    <div>
-                                        <p className="-mt-4 text-sm text-muted-foreground">
+                                {mustVerifyEmail && auth.user.email_verified_at === null && (
+                                    <div className="rounded-xl border border-[rgba(255,177,61,0.25)] bg-[rgba(255,177,61,0.08)] px-4 py-3">
+                                        <p className="text-[12.5px] text-[#ffb13d]">
                                             Your email address is unverified.{' '}
                                             <Link
                                                 href={send()}
                                                 as="button"
-                                                className="text-foreground underline decoration-neutral-300 underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current! dark:decoration-neutral-500"
+                                                className="underline underline-offset-2 hover:text-[#f4f1f7]"
                                             >
-                                                Click here to re-send the
-                                                verification email.
+                                                Resend verification email
                                             </Link>
                                         </p>
-
-                                        {status ===
-                                            'verification-link-sent' && (
-                                            <div className="mt-2 text-sm font-medium text-green-600">
-                                                A new verification link has been
-                                                sent to your email address.
-                                            </div>
+                                        {status === 'verification-link-sent' && (
+                                            <p className="mt-1 text-[12px] text-[#2fd6a6]">
+                                                Verification link sent.
+                                            </p>
                                         )}
                                     </div>
                                 )}
 
-                            <div className="flex items-center gap-4">
-                                <Button
-                                    disabled={processing}
-                                    data-test="update-profile-button"
-                                >
-                                    Save
-                                </Button>
-                            </div>
-                        </>
-                    )}
-                </Form>
-            </div>
+                                <div className="pt-2">
+                                    <button
+                                        type="submit"
+                                        disabled={processing}
+                                        className="inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-5 py-2 text-[13px] font-semibold text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
+                                    >
+                                        {processing ? 'Saving…' : 'Save changes'}
+                                    </button>
+                                </div>
+                            </>
+                        )}
+                    </Form>
+                </div>
 
-            <DeleteUser />
+                {/* Delete account */}
+                <DeleteUser />
+            </div>
         </>
     );
 }
-
-Profile.layout = {
-    breadcrumbs: [
-        {
-            title: 'Profile settings',
-            href: edit(),
-        },
-    ],
-};

@@ -1,15 +1,25 @@
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import {
     Bell,
     Calendar,
     ChevronDown,
     Film,
     LayoutGrid,
+    LogOut,
     Search,
+    Settings,
     Users,
     Zap,
 } from 'lucide-react';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { dashboard } from '@/routes';
+import type { Auth } from '@/types';
 
 type Tab = {
     id: string;
@@ -33,9 +43,20 @@ function resolveActive(component: string): string {
     return '';
 }
 
+function initials(name: string): string {
+    return name
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+}
+
 export function StudioNav() {
-    const { component } = usePage();
+    const { component, props } = usePage<{ auth: Auth }>();
     const active = resolveActive(component);
+    const user = props.auth.user;
+
     return (
         <div className="relative z-10 flex items-center gap-4 border-b border-white/[0.08] px-7 py-4">
             <Link href={dashboard()} className="flex items-center gap-2.5">
@@ -73,16 +94,65 @@ export function StudioNav() {
                         className="h-9 w-56 rounded-xl border border-white/[0.08] bg-[#15131b] pl-9 pr-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
                     />
                 </div>
-                <button className="grid size-9.5 place-items-center rounded-xl border border-white/[0.08] bg-[#15131b] text-[#a8a2b6] hover:text-[#f4f1f7]">
-                    <Bell className="size-4" />
-                </button>
-                <button className="flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#15131b] py-1 pr-3 pl-1">
-                    <span className="grid size-7 place-items-center rounded-full bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white">
-                        KH
-                    </span>
-                    <span className="text-[13px] font-semibold text-[#f4f1f7]">Coach Hwang</span>
-                    <ChevronDown className="size-3.5 text-[#6f6a80]" />
-                </button>
+
+                {/* Notifications */}
+                <DropdownMenu modal={false}>
+                    <DropdownMenuTrigger asChild>
+                        <button className="grid size-9.5 place-items-center rounded-xl border border-white/[0.08] bg-[#15131b] text-[#a8a2b6] hover:text-[#f4f1f7] transition-colors">
+                            <Bell className="size-4" />
+                        </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                        align="end"
+                        className="w-72 border-white/8 bg-surface text-[#f4f1f7] shadow-xl shadow-black/50"
+                    >
+                        <div className="px-3 py-2.5">
+                            <div className="text-[13px] font-semibold text-[#f4f1f7]">Notifications</div>
+                        </div>
+                        <DropdownMenuSeparator className="bg-white/6" />
+                        <div className="flex flex-col items-center justify-center py-8 text-center">
+                            <Bell className="size-6 text-[#3d3749] mb-2" />
+                            <p className="text-[12.5px] text-[#6f6a80]">No notifications yet</p>
+                        </div>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+
+                {/* Account */}
+                <DropdownMenu modal={false}>
+                    <DropdownMenuTrigger asChild>
+                        <button className="flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#15131b] py-1 pr-3 pl-1 transition-colors hover:border-white/20">
+                            <span className="grid size-7 place-items-center rounded-full bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white">
+                                {initials(user.name)}
+                            </span>
+                            <span className="text-[13px] font-semibold text-[#f4f1f7]">{user.name}</span>
+                            <ChevronDown className="size-3.5 text-[#6f6a80]" />
+                        </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                        align="end"
+                        className="min-w-52 border-white/8 bg-surface text-[#f4f1f7] shadow-xl shadow-black/50"
+                    >
+                        <div className="px-3 py-2.5">
+                            <div className="text-[13px] font-semibold text-[#f4f1f7]">{user.name}</div>
+                            <div className="mt-0.5 text-[11px] text-[#6f6a80]">{user.email}</div>
+                        </div>
+                        <DropdownMenuSeparator className="bg-white/6" />
+                        <DropdownMenuItem asChild className="cursor-pointer gap-2 text-[12.5px] text-[#a8a2b6] focus:bg-white/6 focus:text-[#f4f1f7]">
+                            <Link href="/settings/profile">
+                                <Settings className="size-3.5" />
+                                Settings
+                            </Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator className="bg-white/6" />
+                        <DropdownMenuItem
+                            onClick={() => router.post('/logout')}
+                            className="cursor-pointer gap-2 text-[12.5px] text-[#a8a2b6] focus:bg-white/6 focus:text-[#f4f1f7]"
+                        >
+                            <LogOut className="size-3.5" />
+                            Log out
+                        </DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
             </div>
         </div>
     );
