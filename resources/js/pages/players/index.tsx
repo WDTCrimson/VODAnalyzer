@@ -14,19 +14,19 @@ import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { StudioNav } from '@/components/studio-nav';
 import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
     Dialog,
     DialogContent,
     DialogDescription,
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import type { Player, Student } from '@/types';
 
 type Props = {
@@ -261,7 +261,11 @@ function PlayerCard({ player, student, index }: { player: Player; student?: Stud
 
     function submitReset(event: FormEvent) {
         event.preventDefault();
-        if (!student) return;
+
+        if (!student) {
+return;
+}
+
         resetForm.post(`/students/${student.id}/password`, {
             preserveScroll: true,
             onSuccess: () => {
@@ -272,7 +276,10 @@ function PlayerCard({ player, student, index }: { player: Player; student?: Stud
     }
 
     function deleteStudent() {
-        if (!student) return;
+        if (!student) {
+return;
+}
+
         deleteForm.delete(`/students/${student.id}`, {
             preserveScroll: true,
             onSuccess: () => setShowDeleteDialog(false),
@@ -352,7 +359,11 @@ function PlayerCard({ player, student, index }: { player: Player; student?: Stud
 
             {student && (
                 <>
-                    <Dialog open={showResetDialog} onOpenChange={(open) => { if (!open) { setShowResetDialog(false); resetForm.reset(); } }}>
+                    <Dialog open={showResetDialog} onOpenChange={(open) => {
+ if (!open) {
+ setShowResetDialog(false); resetForm.reset(); 
+} 
+}}>
                         <DialogContent className="border-white/8 bg-surface text-[#f4f1f7] sm:max-w-sm">
                             <DialogHeader>
                                 <DialogTitle className="text-[15px] font-semibold text-[#f4f1f7]">
@@ -381,7 +392,9 @@ function PlayerCard({ player, student, index }: { player: Player; student?: Stud
                                 <div className="flex justify-end gap-2 pt-1">
                                     <button
                                         type="button"
-                                        onClick={() => { setShowResetDialog(false); resetForm.reset(); }}
+                                        onClick={() => {
+ setShowResetDialog(false); resetForm.reset(); 
+}}
                                         className="rounded-full border border-white/8 px-3.5 py-1.5 text-[12px] font-medium text-[#a8a2b6] hover:bg-white/4 hover:text-[#f4f1f7]"
                                     >
                                         Cancel
@@ -398,7 +411,11 @@ function PlayerCard({ player, student, index }: { player: Player; student?: Stud
                         </DialogContent>
                     </Dialog>
 
-                    <Dialog open={showDeleteDialog} onOpenChange={(open) => { if (!open) setShowDeleteDialog(false); }}>
+                    <Dialog open={showDeleteDialog} onOpenChange={(open) => {
+ if (!open) {
+setShowDeleteDialog(false);
+} 
+}}>
                         <DialogContent className="border-white/8 bg-surface text-[#f4f1f7] sm:max-w-sm">
                             <DialogHeader>
                                 <DialogTitle className="text-[15px] font-semibold text-[#f4f1f7]">

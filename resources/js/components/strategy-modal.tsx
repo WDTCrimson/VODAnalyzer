@@ -1,8 +1,9 @@
+import { router } from '@inertiajs/react';
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { router } from '@inertiajs/react';
-import StrategyCanvas, { type StrategyElement } from './strategy-canvas';
 import type { GameAsset } from '@/types';
+import StrategyCanvas from './strategy-canvas';
+import type {StrategyElement} from './strategy-canvas';
 
 type Props = {
     open: boolean;
@@ -36,10 +37,15 @@ export default function StrategyModal({
         setElements(initialElements ?? []);
     }, [initialElements]);
 
-    if (!open) return null;
+    if (!open) {
+return null;
+}
 
     function handleSave() {
-        if (elements.length === 0) return;
+        if (elements.length === 0) {
+return;
+}
+
         setSaving(true);
 
         if (existingAnnotationId) {
@@ -58,6 +64,7 @@ export default function StrategyModal({
                     },
                 },
             );
+
             return;
         }
 
@@ -78,6 +85,7 @@ export default function StrategyModal({
                     },
                 },
             );
+
             return;
         }
 

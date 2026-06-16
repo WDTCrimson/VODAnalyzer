@@ -34,7 +34,17 @@ class ReviewController extends Controller
                 'player' => $vod->player,
                 'user' => $vod->user ? ['id' => $vod->user->id, 'name' => $vod->user->name] : null,
                 'shared_with' => $vod->sharedWithStudents->map(fn ($s) => ['id' => $s->id, 'name' => $s->name])->all(),
-                'review_session' => $vod->reviewSession?->load(['members:id,name', 'player:id,name']),
+                'review_session' => $vod->reviewSession ? [
+                    'id' => $vod->reviewSession->id,
+                    'title' => $vod->reviewSession->title,
+                    'game' => $vod->reviewSession->game,
+                    'is_live' => (bool) $vod->reviewSession->is_live,
+                    'members' => $vod->reviewSession->load('members:id,name')->members
+                        ->map(fn ($m) => ['id' => $m->id, 'name' => $m->name])->all(),
+                    'player' => $vod->reviewSession->player
+                        ? ['id' => $vod->reviewSession->player->id, 'name' => $vod->reviewSession->player->name]
+                        : null,
+                ] : null,
             ],
             'timestamps' => $vod->timestamps()
                 ->with('annotations')

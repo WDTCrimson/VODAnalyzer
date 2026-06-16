@@ -74,15 +74,18 @@ export default function VodIndex({
                 );
 
             let matchesFilter = true;
-            if (activeFilter === 'Ready') matchesFilter = vod.status === 'ready';
-            else if (activeFilter === 'Processing')
-                matchesFilter = vod.status === 'processing';
-            else if (activeFilter === 'YouTube')
-                matchesFilter =
+
+            if (activeFilter === 'Ready') {
+matchesFilter = vod.status === 'ready';
+} else if (activeFilter === 'Processing') {
+matchesFilter = vod.status === 'processing';
+} else if (activeFilter === 'YouTube') {
+matchesFilter =
                     vod.source_type === 'youtube_embed' ||
                     vod.source_type === 'youtube_download';
-            else if (activeFilter === 'Uploads')
-                matchesFilter = vod.source_type === 'local';
+} else if (activeFilter === 'Uploads') {
+matchesFilter = vod.source_type === 'local';
+}
 
             return matchesQuery && matchesFilter;
         });
@@ -369,6 +372,7 @@ export default function VodIndex({
                                         const accent =
                                             sourceAccents[vod.source_type] ??
                                             '251,44,77';
+
                                         return (
                                             <Link
                                                 key={vod.id}
@@ -502,8 +506,12 @@ export default function VodIndex({
 }
 
 function formatDuration(seconds?: number | null) {
-    if (!seconds) return '0:00';
+    if (!seconds) {
+return '0:00';
+}
+
     const m = Math.floor(seconds / 60);
     const s = Math.floor(seconds % 60);
+
     return `${m}:${String(s).padStart(2, '0')}`;
 }

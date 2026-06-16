@@ -15,19 +15,19 @@ import {
 import { useState } from 'react';
 import { StudioNav } from '@/components/studio-nav';
 import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
     Dialog,
     DialogContent,
     DialogDescription,
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import type { Player, VodSummary, Student } from '@/types';
 
 type TimestampItem = {
@@ -79,9 +79,13 @@ const categoryColors: Record<string, string> = {
 };
 
 function formatDuration(seconds?: number | null) {
-    if (!seconds) return '0:00';
+    if (!seconds) {
+return '0:00';
+}
+
     const m = Math.floor(seconds / 60);
     const s = Math.floor(seconds % 60);
+
     return `${m}:${String(s).padStart(2, '0')}`;
 }
 
@@ -92,10 +96,22 @@ function formatAgo(date: Date) {
     const diffHours = Math.floor(diffMins / 60);
     const diffDays = Math.floor(diffHours / 24);
 
-    if (diffMins < 1) return 'just now';
-    if (diffMins < 60) return `${diffMins}m ago`;
-    if (diffHours < 24) return `${diffHours}h ago`;
-    if (diffDays < 7) return `${diffDays}d ago`;
+    if (diffMins < 1) {
+return 'just now';
+}
+
+    if (diffMins < 60) {
+return `${diffMins}m ago`;
+}
+
+    if (diffHours < 24) {
+return `${diffHours}h ago`;
+}
+
+    if (diffDays < 7) {
+return `${diffDays}d ago`;
+}
+
     return date.toLocaleDateString();
 }
 
@@ -182,7 +198,11 @@ export default function Dashboard({ players, vods, timestamps, tagCounts, studen
 
     function submitResetPassword(e: React.FormEvent) {
         e.preventDefault();
-        if (!resetTarget) return;
+
+        if (!resetTarget) {
+return;
+}
+
         resetPasswordForm.post(`/students/${resetTarget.id}/password`, {
             onSuccess: () => {
                 resetPasswordForm.reset();
@@ -192,7 +212,10 @@ export default function Dashboard({ players, vods, timestamps, tagCounts, studen
     }
 
     function submitDelete() {
-        if (!deleteTarget) return;
+        if (!deleteTarget) {
+return;
+}
+
         deleteForm.delete(`/students/${deleteTarget.id}`, {
             onSuccess: () => setDeleteTarget(null),
         });
@@ -291,6 +314,7 @@ export default function Dashboard({ players, vods, timestamps, tagCounts, studen
                                             Math.random() * 80 + 10,
                                         );
                                         const isStudentVod = v.user && v.user.id !== auth.user.id;
+
                                         return (
                                             <Link
                                                 key={v.id}
@@ -569,6 +593,7 @@ export default function Dashboard({ players, vods, timestamps, tagCounts, studen
                                         ? formatAgo(new Date(ts.created_at))
                                         : '';
                                     const actorName = ts.user_name ?? ts.player_name ?? 'Unassigned';
+
                                     return (
                                         <div
                                             key={ts.id}
@@ -616,7 +641,11 @@ export default function Dashboard({ players, vods, timestamps, tagCounts, studen
             </div>
 
             {/* Password Reset Dialog */}
-            <Dialog open={!!resetTarget} onOpenChange={(open) => { if (!open) { setResetTarget(null); resetPasswordForm.reset(); } }}>
+            <Dialog open={!!resetTarget} onOpenChange={(open) => {
+ if (!open) {
+ setResetTarget(null); resetPasswordForm.reset(); 
+} 
+}}>
                 <DialogContent className="border-white/8 bg-surface text-[#f4f1f7] sm:max-w-sm">
                     <DialogHeader>
                         <DialogTitle className="text-[15px] font-semibold text-[#f4f1f7]">
@@ -645,7 +674,9 @@ export default function Dashboard({ players, vods, timestamps, tagCounts, studen
                         <div className="flex justify-end gap-2 pt-1">
                             <button
                                 type="button"
-                                onClick={() => { setResetTarget(null); resetPasswordForm.reset(); }}
+                                onClick={() => {
+ setResetTarget(null); resetPasswordForm.reset(); 
+}}
                                 className="rounded-full border border-white/8 px-3.5 py-1.5 text-[12px] font-medium text-[#a8a2b6] hover:bg-white/4 hover:text-[#f4f1f7]"
                             >
                                 Cancel
@@ -663,7 +694,11 @@ export default function Dashboard({ players, vods, timestamps, tagCounts, studen
             </Dialog>
 
             {/* Delete Confirm Dialog */}
-            <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+            <Dialog open={!!deleteTarget} onOpenChange={(open) => {
+ if (!open) {
+setDeleteTarget(null);
+} 
+}}>
                 <DialogContent className="border-white/8 bg-surface text-[#f4f1f7] sm:max-w-sm">
                     <DialogHeader>
                         <DialogTitle className="text-[15px] font-semibold text-[#f4f1f7]">

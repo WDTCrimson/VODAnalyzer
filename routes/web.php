@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AnnotationController;
+use App\Http\Controllers\LiveReviewController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\PlayerController;
 use App\Http\Controllers\ReviewController;
@@ -41,6 +42,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('vods/{vod}/annotations', [AnnotationController::class, 'store'])->name('vods.annotations.store');
     Route::patch('vods/{vod}/annotations/{annotation}', [AnnotationController::class, 'update'])->name('vods.annotations.update');
     Route::delete('vods/{vod}/annotations/{annotation}', [AnnotationController::class, 'destroy'])->name('vods.annotations.destroy');
+
+    // Live review session
+    Route::post('vods/{vod}/live/start', [LiveReviewController::class, 'start'])->name('vods.live.start');
+    Route::post('vods/{vod}/live/end', [LiveReviewController::class, 'end'])->name('vods.live.end');
+    Route::post('vods/{vod}/live/playback', [LiveReviewController::class, 'syncPlayback'])->name('vods.live.playback');
+    Route::post('vods/{vod}/live/drawing', [LiveReviewController::class, 'syncDrawing'])->name('vods.live.drawing');
+    Route::post('vods/{vod}/live/cursor', [LiveReviewController::class, 'syncCursor'])->name('vods.live.cursor');
+    Route::post('vods/{vod}/live/chat', [LiveReviewController::class, 'chat'])->name('vods.live.chat');
 });
 
 require __DIR__.'/settings.php';

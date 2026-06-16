@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
-#[Fillable(['user_id', 'player_id', 'title', 'game', 'share_token', 'invited_emails', 'last_reviewed_at'])]
+#[Fillable(['user_id', 'player_id', 'title', 'game', 'share_token', 'invited_emails', 'last_reviewed_at', 'is_live', 'live_started_at', 'live_vod_id'])]
 class ReviewSession extends Model
 {
     protected static function booted(): void
@@ -24,6 +24,8 @@ class ReviewSession extends Model
         return [
             'invited_emails' => 'array',
             'last_reviewed_at' => 'datetime',
+            'live_started_at' => 'datetime',
+            'is_live' => 'boolean',
         ];
     }
 

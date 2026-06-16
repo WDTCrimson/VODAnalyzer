@@ -1,6 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
-    ArrowLeft,
     ArrowUpRight,
     ChevronRight,
     Download,
@@ -8,14 +7,16 @@ import {
     Eye,
     Expand,
     MapIcon,
-    Maximize2,
+    MessageCircle,
     MessageSquare,
     MousePointer2,
     Pause,
     Pencil,
     Play,
     Plus,
+    Radio,
     Save,
+    Send,
     SkipBack,
     SkipForward,
     Timer,
@@ -23,11 +24,14 @@ import {
     Users,
     Volume2,
     VolumeX,
+    X,
     Youtube,
     Zap,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, PointerEvent } from 'react';
+import type { StrategyElement } from '@/components/strategy-canvas';
+import StrategyModal from '@/components/strategy-modal';
 import { cn } from '@/lib/utils';
 import type {
     AnnotationPayload,
@@ -36,8 +40,6 @@ import type {
     TimestampItem,
     VodDetail,
 } from '@/types';
-import StrategyModal from '@/components/strategy-modal';
-import type { StrategyElement } from '@/components/strategy-canvas';
 
 type Props = {
     vod: VodDetail;
@@ -58,9 +60,29 @@ type LaserStroke = {
     releasedAt: number | null;
     width: number;
     fadeDurationMs: number;
+    color: string;
 };
 
 type Stroke = Array<{ x: number; y: number }>;
+
+type RemoteStroke = {
+    strokeId: number;
+    tool: 'draw' | 'arrow' | 'laser';
+    points: Stroke;
+    color: string;
+    width: number;
+    active: boolean;
+};
+
+type ChatMsg = {
+    id: string;
+    userId: number;
+    userName: string;
+    message: string;
+    sentAt: string;
+};
+
+type PresenceMember = { id: number; name: string; role: string };
 
 type YouTubePlayer = {
     playVideo: () => void;
@@ -132,18 +154,38 @@ const categoryColors: Record<string, string> = {
 const categoryDot = (tags: string[]) => {
     for (const tag of tags) {
         const lower = tag.toLowerCase();
-        if (lower.includes('mistake')) return categoryColors.mistake;
-        if (lower.includes('macro')) return categoryColors.macro;
-        if (lower.includes('good')) return categoryColors.good;
-        if (lower.includes('call')) return categoryColors.call;
-        if (lower.includes('fight')) return categoryColors.fight;
+
+        if (lower.includes('mistake')) {
+return categoryColors.mistake;
+}
+
+        if (lower.includes('macro')) {
+return categoryColors.macro;
+}
+
+        if (lower.includes('good')) {
+return categoryColors.good;
+}
+
+        if (lower.includes('call')) {
+return categoryColors.call;
+}
+
+        if (lower.includes('fight')) {
+return categoryColors.fight;
+}
     }
+
     return '#a78bfa';
 };
 
 const categoryLabel = (tags: string[]) => {
-    if (tags.length === 0) return 'Note';
+    if (tags.length === 0) {
+return 'Note';
+}
+
     const first = tags[0];
+
     return first.charAt(0).toUpperCase() + first.slice(1);
 };
 
@@ -189,6 +231,7 @@ export default function VodShow({
     const youtubeMountRef = useRef<HTMLDivElement | null>(null);
     const youtubePlayerRef = useRef<YouTubePlayer | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const remoteCanvasRef = useRef<HTMLCanvasElement | null>(null);
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(vod.duration_seconds ?? 0);
     const [isPlaying, setIsPlaying] = useState(false);
@@ -227,6 +270,203 @@ export default function VodShow({
     const hasFrameAccurateMedia = Boolean(
         vod.media_url && vod.status === 'ready',
     );
+
+    // ── Live session state ──────────────────────────────────────────────────
+    const [isLive, setIsLive] = useState(vod.review_session?.is_live ?? false);
+    const [liveLoading, setLiveLoading] = useState(false);
+    const [presenceMembers, setPresenceMembers] = useState<PresenceMember[]>([]);
+    const [remoteCursor, setRemoteCursor] = useState<{ x: number; y: number } | null>(null);
+    const [remoteVersion, setRemoteVersion] = useState(0);
+    const remoteStrokesRef = useRef<Map<number, RemoteStroke>>(new Map());
+     
+    const channelRef = useRef<any>(null);
+    const receivingSyncRef = useRef(false);
+    const lastCursorBroadcastRef = useRef(0);
+    const lastDrawBroadcastRef = useRef(0);
+    const activeStrokeIdRef = useRef(0);
+
+    // ── Chat state ──────────────────────────────────────────────────────────
+    const [showChat, setShowChat] = useState(false);
+    const [chatMessages, setChatMessages] = useState<ChatMsg[]>([]);
+    const [chatInput, setChatInput] = useState('');
+    const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+    // ── Echo presence channel ───────────────────────────────────────────────
+    useEffect(() => {
+        if (!vod.review_session) {
+return;
+}
+
+        let mounted = true;
+
+        import('@/echo').then(({ default: echo }) => {
+            if (!mounted) {
+return;
+}
+
+            const channel = echo.join(`review.${vod.id}`);
+            channelRef.current = channel;
+
+            channel
+                .here((members: PresenceMember[]) => {
+                    if (mounted) {
+setPresenceMembers(members);
+}
+                })
+                .joining((member: PresenceMember) => {
+                    if (mounted) {
+setPresenceMembers((prev) => [...prev, member]);
+}
+                })
+                .leaving((member: PresenceMember) => {
+                    if (mounted) {
+setPresenceMembers((prev) =>
+                            prev.filter((m) => m.id !== member.id),
+                        );
+}
+                })
+                // Server-broadcast events
+                .listen('.live.started', () => {
+                    if (mounted) {
+setIsLive(true);
+}
+                })
+                .listen('.live.ended', () => {
+                    if (mounted) {
+                        setIsLive(false);
+                        // Clear all remote drawing state when session ends
+                        remoteStrokesRef.current.clear();
+                        setRemoteVersion((v) => v + 1);
+                        setRemoteCursor(null);
+                    }
+                })
+                .listen('.playback.sync', (data: { current_time: number; is_playing: boolean }) => {
+                    if (!mounted || isCoach) {
+return;
+}
+
+                    receivingSyncRef.current = true;
+                    const time = data.current_time;
+
+                    if (videoRef.current) {
+                        videoRef.current.currentTime = time;
+
+                        if (data.is_playing) {
+void videoRef.current.play();
+} else {
+videoRef.current.pause();
+}
+                    }
+
+                    if (youtubePlayerRef.current) {
+                        youtubePlayerRef.current.seekTo(time, true);
+
+                        if (data.is_playing) {
+youtubePlayerRef.current.playVideo();
+} else {
+youtubePlayerRef.current.pauseVideo();
+}
+                    }
+
+                    setCurrentTime(time);
+                    setTimeout(() => {
+ receivingSyncRef.current = false; 
+}, 200);
+                })
+                .listen('.chat.message', (data: { user_id: number; user_name: string; message: string; sent_at: string }) => {
+                    if (!mounted) {
+return;
+}
+
+                    setChatMessages((prev) => [
+                        ...prev,
+                        {
+                            id: `${data.user_id}-${data.sent_at}`,
+                            userId: data.user_id,
+                            userName: data.user_name,
+                            message: data.message,
+                            sentAt: data.sent_at,
+                        },
+                    ]);
+                })
+                // Client events (whispers) for high-frequency drawing/cursor
+                .listenForWhisper('drawing.start', (data: { strokeId: number; tool: string; point: { x: number; y: number }; color: string; width: number }) => {
+                    if (!mounted || isCoach) {
+return;
+}
+
+                    remoteStrokesRef.current.set(data.strokeId, {
+                        strokeId: data.strokeId,
+                        tool: data.tool as RemoteStroke['tool'],
+                        points: [data.point],
+                        color: data.color,
+                        width: data.width,
+                        active: true,
+                    });
+                    setRemoteVersion((v) => v + 1);
+                })
+                .listenForWhisper('drawing.update', (data: { strokeId: number; newPoints: Stroke }) => {
+                    if (!mounted || isCoach) {
+return;
+}
+
+                    const stroke = remoteStrokesRef.current.get(data.strokeId);
+
+                    if (stroke) {
+                        stroke.points = [...stroke.points, ...data.newPoints];
+                        setRemoteVersion((v) => v + 1);
+                    }
+                })
+                .listenForWhisper('drawing.end', (data: { strokeId: number }) => {
+                    if (!mounted || isCoach) {
+return;
+}
+
+                    const stroke = remoteStrokesRef.current.get(data.strokeId);
+
+                    if (stroke) {
+                        stroke.active = false;
+                        setRemoteVersion((v) => v + 1);
+                    }
+                })
+                .listenForWhisper('drawing.clear', () => {
+                    if (!mounted || isCoach) {
+return;
+}
+
+                    remoteStrokesRef.current.clear();
+                    setRemoteVersion((v) => v + 1);
+                })
+                .listenForWhisper('cursor.moved', (data: { x: number; y: number }) => {
+                    if (!mounted || isCoach) {
+return;
+}
+
+                    setRemoteCursor({ x: data.x, y: data.y });
+                })
+                .listenForWhisper('cursor.left', () => {
+                    if (!mounted || isCoach) {
+return;
+}
+
+                    setRemoteCursor(null);
+                });
+        });
+
+        return () => {
+            mounted = false;
+            import('@/echo').then(({ default: echo }) => {
+                echo.leave(`review.${vod.id}`);
+            });
+            channelRef.current = null;
+        };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [vod.id, vod.review_session?.id]);
+
+    // Auto-scroll chat to bottom
+    useEffect(() => {
+        chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, [chatMessages]);
 
     const timestampForm = useForm({
         label: '',
@@ -296,9 +536,6 @@ export default function VodShow({
                 const endX = end.x * canvas.width;
                 const endY = end.y * canvas.height;
 
-                // Use local direction near the end of the stroke for the arrow
-                // head, averaged over the last few points to avoid end-wiggle
-                // sensitivity while still following the curve.
                 const tailIndex = Math.max(0, stroke.length - 6);
                 const tail = stroke[tailIndex];
                 const tailX = tail.x * canvas.width;
@@ -400,12 +637,13 @@ export default function VodShow({
             stroke: Stroke,
             opacity: number,
             width: number,
+            color: string,
         ) => {
             context.save();
             context.globalAlpha = opacity;
             context.lineCap = 'round';
             context.lineJoin = 'round';
-            context.strokeStyle = '#ef4444';
+            context.strokeStyle = color;
             context.lineWidth = width;
             drawStroke(context, canvas, stroke);
 
@@ -435,7 +673,10 @@ export default function VodShow({
         context.clearRect(0, 0, canvas.width, canvas.height);
 
         selectedTimestamp?.annotations.forEach((annotation) => {
-            if (annotation.type === 'strategy') return;
+            if (annotation.type === 'strategy') {
+return;
+}
+
             drawPayload(
                 context,
                 canvas,
@@ -490,6 +731,7 @@ export default function VodShow({
                 laserStroke.points,
                 opacity,
                 laserStroke.width,
+                laserStroke.color,
             );
         });
     }, [
@@ -504,6 +746,58 @@ export default function VodShow({
         lineWidth,
         selectedTimestamp,
     ]);
+
+    // Remote canvas — coach's live drawing for students
+    const redrawRemoteCanvas = useCallback(() => {
+        const canvas = remoteCanvasRef.current;
+        const parent = canvas?.parentElement;
+
+        if (!canvas || !parent) {
+return;
+}
+
+        const rect = parent.getBoundingClientRect();
+        canvas.width = Math.max(1, Math.floor(rect.width));
+        canvas.height = Math.max(1, Math.floor(rect.height));
+
+        const context = canvas.getContext('2d');
+
+        if (!context) {
+return;
+}
+
+        context.clearRect(0, 0, canvas.width, canvas.height);
+
+        remoteStrokesRef.current.forEach((rs) => {
+            if (rs.points.length < 2) {
+return;
+}
+
+            context.strokeStyle = rs.color;
+            context.fillStyle = rs.color;
+            context.lineWidth = rs.width;
+            context.lineCap = 'round';
+            context.lineJoin = 'round';
+
+            if (rs.tool === 'draw' || rs.tool === 'laser') {
+                context.save();
+
+                if (rs.tool === 'laser') {
+                    context.strokeStyle = rs.color;
+}
+
+                drawStroke(context, canvas, rs.points);
+                context.restore();
+            } else if (rs.tool === 'arrow') {
+                drawPayload(
+                    context,
+                    canvas,
+                    { arrowStrokes: [rs.points], width: rs.width, color: rs.color },
+                    rs.color,
+                );
+            }
+        });
+    }, [drawStroke, drawPayload]);
 
     useEffect(() => {
         if (videoRef.current) {
@@ -646,6 +940,10 @@ export default function VodShow({
     }, [redrawCanvas]);
 
     useEffect(() => {
+        redrawRemoteCanvas();
+    }, [redrawRemoteCanvas, remoteVersion]);
+
+    useEffect(() => {
         if (laserStrokes.length === 0) {
             return;
         }
@@ -674,8 +972,15 @@ export default function VodShow({
         const maps = [...loLAssets.maps].sort((a, b) => {
             const aId = Number(a.data?.mapId ?? 0);
             const bId = Number(b.data?.mapId ?? 0);
-            if (aId === 11) return -1;
-            if (bId === 11) return 1;
+
+            if (aId === 11) {
+return -1;
+}
+
+            if (bId === 11) {
+return 1;
+}
+
             return a.name.localeCompare(b.name);
         });
 
@@ -685,6 +990,21 @@ export default function VodShow({
             maps,
         };
     }, [loLAssets]);
+
+    function broadcastPlayback(time: number, playing: boolean) {
+        if (!isLive || !isCoach || receivingSyncRef.current) {
+return;
+}
+
+        void fetch(`/vods/${vod.id}/live/playback`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '',
+            },
+            body: JSON.stringify({ current_time: time, is_playing: playing }),
+        });
+    }
 
     function seek(seconds: number) {
         if (videoRef.current) {
@@ -697,15 +1017,20 @@ export default function VodShow({
         }
 
         setCurrentTime(seconds);
+        broadcastPlayback(seconds, false);
     }
 
     function togglePlayback() {
         if (videoRef.current) {
-            if (videoRef.current.paused) {
+            const willPlay = videoRef.current.paused;
+
+            if (willPlay) {
                 void videoRef.current.play();
             } else {
                 videoRef.current.pause();
             }
+
+            broadcastPlayback(videoRef.current.currentTime, willPlay);
 
             return;
         }
@@ -716,11 +1041,15 @@ export default function VodShow({
             return;
         }
 
-        if (isPlaying) {
-            youtubePlayer.pauseVideo();
-        } else {
+        const willPlay = !isPlaying;
+
+        if (willPlay) {
             youtubePlayer.playVideo();
+        } else {
+            youtubePlayer.pauseVideo();
         }
+
+        broadcastPlayback(youtubePlayer.getCurrentTime(), willPlay);
     }
 
     function skipBy(seconds: number) {
@@ -814,10 +1143,32 @@ export default function VodShow({
 
         if (tool === 'draw') {
             setActiveStroke([point]);
+
+            if (isLive && isCoach && channelRef.current) {
+                activeStrokeIdRef.current = Date.now();
+                channelRef.current.whisper('drawing.start', {
+                    strokeId: activeStrokeIdRef.current,
+                    tool: 'draw',
+                    point,
+                    color: drawColor,
+                    width: lineWidth,
+                });
+            }
         }
 
         if (tool === 'arrow') {
             setActiveArrowStroke([point]);
+
+            if (isLive && isCoach && channelRef.current) {
+                activeStrokeIdRef.current = Date.now();
+                channelRef.current.whisper('drawing.start', {
+                    strokeId: activeStrokeIdRef.current,
+                    tool: 'arrow',
+                    point,
+                    color: drawColor,
+                    width: lineWidth,
+                });
+            }
         }
 
         if (tool === 'laser') {
@@ -829,41 +1180,78 @@ export default function VodShow({
                     releasedAt: null,
                     width: lineWidth,
                     fadeDurationMs: laserFadeDurations[laserFadePreset],
+                    color: drawColor,
                 },
             ]);
+
+            if (isLive && isCoach && channelRef.current) {
+                activeStrokeIdRef.current = Date.now();
+                channelRef.current.whisper('drawing.start', {
+                    strokeId: activeStrokeIdRef.current,
+                    tool: 'laser',
+                    point,
+                    color: drawColor,
+                    width: lineWidth,
+                });
+            }
         }
     }
 
     function pointerMove(event: PointerEvent<HTMLCanvasElement>) {
-        if (readOnly) return;
+        if (readOnly) {
+return;
+}
+
+        const point = normalizedPoint(event);
+
         if (tool === 'draw' && activeStroke) {
-            setActiveStroke([...activeStroke, normalizedPoint(event)]);
+            setActiveStroke([...activeStroke, point]);
         }
 
         if (tool === 'arrow' && activeArrowStroke) {
-            setActiveArrowStroke([
-                ...activeArrowStroke,
-                normalizedPoint(event),
-            ]);
+            setActiveArrowStroke([...activeArrowStroke, point]);
         }
 
         if (tool === 'laser') {
-            const point = normalizedPoint(event);
             setLaserStrokes((strokes) =>
                 strokes.map((stroke, index) =>
                     index === strokes.length - 1 && stroke.releasedAt === null
-                        ? {
-                              ...stroke,
-                              points: [...stroke.points, point],
-                          }
+                        ? { ...stroke, points: [...stroke.points, point] }
                         : stroke,
                 ),
             );
         }
+
+        if (isLive && isCoach && channelRef.current) {
+            const now = Date.now();
+
+            // Throttled cursor broadcast (100ms)
+            if (now - lastCursorBroadcastRef.current > 100) {
+                lastCursorBroadcastRef.current = now;
+                channelRef.current.whisper('cursor.moved', point);
+            }
+
+            // Throttled drawing delta broadcast (50ms)
+            const isDrawing =
+                (tool === 'draw' && activeStroke) ||
+                (tool === 'arrow' && activeArrowStroke) ||
+                tool === 'laser';
+
+            if (isDrawing && now - lastDrawBroadcastRef.current > 50) {
+                lastDrawBroadcastRef.current = now;
+                channelRef.current.whisper('drawing.update', {
+                    strokeId: activeStrokeIdRef.current,
+                    newPoints: [point],
+                });
+            }
+        }
     }
 
     function pointerUp() {
-        if (readOnly) return;
+        if (readOnly) {
+return;
+}
+
         if (activeStroke && activeStroke.length > 1) {
             setDraftStrokes((strokes) => [...strokes, activeStroke]);
         }
@@ -883,8 +1271,88 @@ export default function VodShow({
             );
         }
 
+        if (isLive && isCoach && channelRef.current) {
+            channelRef.current.whisper('drawing.end', {
+                strokeId: activeStrokeIdRef.current,
+            });
+        }
+
         setActiveStroke(null);
         setActiveArrowStroke(null);
+    }
+
+    function pointerLeaveCanvas() {
+        if (isLive && isCoach && channelRef.current) {
+            channelRef.current.whisper('cursor.left', {});
+        }
+    }
+
+    function startLive() {
+        setLiveLoading(true);
+        void fetch(`/vods/${vod.id}/live/start`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '',
+            },
+        }).then(() => {
+            setIsLive(true);
+            setLiveLoading(false);
+        });
+    }
+
+    function endLive() {
+        setLiveLoading(true);
+        void fetch(`/vods/${vod.id}/live/end`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '',
+            },
+        }).then(() => {
+            setIsLive(false);
+            setLiveLoading(false);
+
+            // Broadcast clear of remote drawing state
+            if (channelRef.current) {
+                channelRef.current.whisper('drawing.clear', {});
+            }
+
+            remoteStrokesRef.current.clear();
+            setRemoteVersion((v) => v + 1);
+            setRemoteCursor(null);
+        });
+    }
+
+    function sendChat(event: FormEvent) {
+        event.preventDefault();
+        const msg = chatInput.trim();
+
+        if (!msg) {
+return;
+}
+
+        // Optimistically add own message
+        setChatMessages((prev) => [
+            ...prev,
+            {
+                id: `local-${Date.now()}`,
+                userId: auth.user.id,
+                userName: 'You',
+                message: msg,
+                sentAt: new Date().toISOString(),
+            },
+        ]);
+        setChatInput('');
+
+        void fetch(`/vods/${vod.id}/live/chat`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '',
+            },
+            body: JSON.stringify({ message: msg }),
+        });
     }
 
     const toolButtons: { id: Tool; icon: React.ReactNode }[] = [
@@ -923,9 +1391,39 @@ export default function VodShow({
                             {vod.title}
                         </span>
                     </div>
-                    <div className="ml-auto flex items-center">
+                    <div className="ml-auto flex items-center gap-2">
+                        {/* Live badge */}
+                        {isLive && (
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(251,44,77,0.16)] px-3 py-1 text-[12px] font-semibold text-[#fb2c4d]">
+                                <span className="size-1.5 animate-pulse rounded-full bg-[#fb2c4d]" />
+                                LIVE
+                            </span>
+                        )}
+                        {/* Presence avatars */}
                         <div className="flex -space-x-2">
-                            {reviewMembers.length > 0 ? (
+                            {presenceMembers.length > 0 ? (
+                                presenceMembers
+                                    .slice(0, 4)
+                                    .map((m, i) => (
+                                        <span
+                                            key={m.id}
+                                            title={m.name}
+                                            className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white"
+                                            style={{
+                                                background:
+                                                    i === 1
+                                                        ? 'linear-gradient(150deg, #9bd9ff, #3bb6f7)'
+                                                        : i === 2
+                                                          ? 'linear-gradient(150deg, #ffe0a3, #ffb13d)'
+                                                          : i === 3
+                                                            ? 'linear-gradient(150deg, #9bf0db, #2fd6a6)'
+                                                            : undefined,
+                                            }}
+                                        >
+                                            {m.name[0]}
+                                        </span>
+                                    ))
+                            ) : reviewMembers.length > 0 ? (
                                 reviewMembers
                                     .slice(0, 4)
                                     .map(
@@ -956,12 +1454,60 @@ export default function VodShow({
                                     {(vod.player?.name ?? 'U')[0]}
                                 </span>
                             )}
-                            {reviewMembers.length > 4 && (
+                            {(presenceMembers.length || reviewMembers.length) > 4 && (
                                 <span className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-[#221e2c] text-[11px] font-semibold text-[#a8a2b6]">
-                                    +{reviewMembers.length - 4}
+                                    +{(presenceMembers.length || reviewMembers.length) - 4}
                                 </span>
                             )}
                         </div>
+
+                        {/* Coach: Go Live / End Live */}
+                        {isCoach && (
+                            isLive ? (
+                                <button
+                                    type="button"
+                                    onClick={endLive}
+                                    disabled={liveLoading}
+                                    className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(251,44,77,0.4)] bg-[rgba(251,44,77,0.14)] px-4 py-2 text-[13px] font-semibold text-[#fb2c4d] hover:bg-[rgba(251,44,77,0.22)] disabled:opacity-50"
+                                >
+                                    <Radio className="size-4" />
+                                    End Live
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={startLive}
+                                    disabled={liveLoading}
+                                    className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-4 py-2 text-[13px] font-semibold text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
+                                >
+                                    <Radio className="size-4" />
+                                    Go Live
+                                </button>
+                            )
+                        )}
+
+                        {/* Chat toggle (live only) */}
+                        {isLive && (
+                            <button
+                                type="button"
+                                onClick={() => setShowChat((v) => !v)}
+                                className={cn(
+                                    'relative inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-[13px] font-medium transition-colors',
+                                    showChat
+                                        ? 'border-transparent bg-[rgba(255,255,255,0.1)] text-[#f4f1f7]'
+                                        : 'border-white/[0.08] bg-[rgba(255,255,255,0.03)] text-[#f4f1f7] hover:bg-[rgba(255,255,255,0.06)]',
+                                )}
+                            >
+                                <MessageCircle className="size-4" />
+                                Chat
+                                {chatMessages.length > 0 && !showChat && (
+                                    <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-[#fb2c4d] text-[9px] font-bold text-white">
+                                        {chatMessages.length > 9 ? '9+' : chatMessages.length}
+                                    </span>
+                                )}
+                            </button>
+                        )}
+
                         <button
                             type="button"
                             onClick={() => {
@@ -1000,7 +1546,7 @@ export default function VodShow({
                                 document.body.removeChild(a);
                                 URL.revokeObjectURL(url);
                             }}
-                            className="ml-3.5 inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[rgba(255,255,255,0.03)] px-4 py-2 text-[13px] font-medium text-[#f4f1f7] hover:bg-[rgba(255,255,255,0.06)]"
+                            className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[rgba(255,255,255,0.03)] px-4 py-2 text-[13px] font-medium text-[#f4f1f7] hover:bg-[rgba(255,255,255,0.06)]"
                         >
                             <Download className="size-4" />
                             Export
@@ -1012,7 +1558,7 @@ export default function VodShow({
                                     document.getElementById('compose-input');
                                 el?.focus();
                             }}
-                            className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-4 py-2 text-[13px] font-semibold text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d]"
+                            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-4 py-2 text-[13px] font-semibold text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d]"
                         >
                             <Plus className="size-4" />
                             Add note
@@ -1020,59 +1566,71 @@ export default function VodShow({
                     </div>
                 </div>
 
+                {/* Student: live session join banner */}
+                {!isCoach && isLive && (
+                    <div className="relative z-10 mx-7 mb-2 flex items-center gap-3 rounded-xl border border-[rgba(251,44,77,0.32)] bg-[rgba(251,44,77,0.10)] px-4 py-3">
+                        <span className="size-2 animate-pulse rounded-full bg-[#fb2c4d]" />
+                        <span className="text-[13px] font-medium text-[#fb2c4d]">
+                            Live review in progress — your coach is controlling playback
+                        </span>
+                    </div>
+                )}
+
                 {/* Main body */}
-                <div className="relative z-[1] grid flex-1 grid-cols-[minmax(0,1fr)_400px] items-start gap-6 px-7 pb-6">
+                <div className="relative z-[1] flex flex-1 flex-col px-7 pb-6">
+                    <span className="font-mono text-[10.5px] font-medium tracking-[0.26em] text-[#fb2c4d] uppercase">
+                        Review Session · {timestamps.length} notes
+                    </span>
+                    <h1 className="mt-2 font-display text-[34px] leading-tight font-bold whitespace-nowrap text-[#f4f1f7]">
+                        {vod.title}
+                    </h1>
+                    <div className="mt-3.5 flex flex-wrap items-center gap-3.5">
+                        <span className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-[rgba(255,255,255,0.03)] py-1 pr-3.5 pl-1 text-[13px] font-medium text-[#f4f1f7]">
+                            <span className="grid size-6 place-items-center rounded-full bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white">
+                                {(vod.player?.name ?? 'U')[0]}
+                            </span>
+                            {vod.player?.name ?? 'Unassigned'}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 text-[13px] text-[#a8a2b6]">
+                            {vod.source_type.includes('youtube') ? (
+                                <Youtube className="size-4" />
+                            ) : (
+                                <Play className="size-4" />
+                            )}
+                            {vod.source_type.replace('_', ' ')}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 text-[13px] text-[#a8a2b6]">
+                            <Timer className="size-4" />
+                            {formatTime(duration)}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 text-[13px] text-[#a8a2b6]">
+                            <span
+                                className="size-1.5 rounded-full"
+                                style={{
+                                    background:
+                                        vod.status === 'ready'
+                                            ? '#2fd6a6'
+                                            : '#ffb13d',
+                                }}
+                            />
+                            {vod.status === 'ready' ? 'Ready' : vod.status}
+                        </span>
+                    </div>
+
+                    {/* Video + sidebar grid — both start at the same top edge */}
+                    <div className="mt-5 grid grid-cols-[minmax(0,1fr)_400px] gap-6">
                     {/* Left: video area */}
                     <div className="flex min-w-0 flex-col">
-                        <span className="font-mono text-[10.5px] font-medium tracking-[0.26em] text-[#fb2c4d] uppercase">
-                            Review Session · {timestamps.length} notes
-                        </span>
-                        <h1 className="mt-2 font-display text-[34px] leading-tight font-bold whitespace-nowrap text-[#f4f1f7]">
-                            {vod.title}
-                        </h1>
-                        <div className="mt-3.5 flex flex-wrap items-center gap-3.5">
-                            <span className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-[rgba(255,255,255,0.03)] py-1 pr-3.5 pl-1 text-[13px] font-medium text-[#f4f1f7]">
-                                <span className="grid size-6 place-items-center rounded-full bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white">
-                                    {(vod.player?.name ?? 'U')[0]}
-                                </span>
-                                {vod.player?.name ?? 'Unassigned'}
-                            </span>
-                            <span className="inline-flex items-center gap-1.5 text-[13px] text-[#a8a2b6]">
-                                {vod.source_type.includes('youtube') ? (
-                                    <Youtube className="size-4" />
-                                ) : (
-                                    <Play className="size-4" />
-                                )}
-                                {vod.source_type.replace('_', ' ')}
-                            </span>
-                            <span className="inline-flex items-center gap-1.5 text-[13px] text-[#a8a2b6]">
-                                <Timer className="size-4" />
-                                {formatTime(duration)}
-                            </span>
-                            <span className="inline-flex items-center gap-1.5 text-[13px] text-[#a8a2b6]">
-                                <span
-                                    className="size-1.5 rounded-full"
-                                    style={{
-                                        background:
-                                            vod.status === 'ready'
-                                                ? '#2fd6a6'
-                                                : '#ffb13d',
-                                    }}
-                                />
-                                {vod.status === 'ready' ? 'Ready' : vod.status}
-                            </span>
-                        </div>
-
                         {/* Video screen */}
                         <div
                             ref={reviewSurfaceRef}
-                            className="fullscreen:flex fullscreen:h-screen fullscreen:w-screen fullscreen:flex-col fullscreen:rounded-none fullscreen:border-0 fullscreen:bg-black relative mt-5 overflow-hidden rounded-[22px] border border-white/[0.08]"
+                            className="fullscreen:flex fullscreen:h-screen fullscreen:w-screen fullscreen:flex-col fullscreen:rounded-none fullscreen:border-0 fullscreen:bg-black relative overflow-hidden rounded-[22px] border border-white/[0.08]"
                             style={{
                                 boxShadow:
                                     '0 0 0 1px rgba(251,44,77,.10), 0 30px 80px -20px rgba(251,44,77,.32), 0 20px 50px rgba(0,0,0,.6)',
                             }}
                         >
-                            <div className="group fullscreen:min-h-0 fullscreen:flex-1 fullscreen:aspect-auto relative flex aspect-video w-full items-center justify-center overflow-hidden bg-black">
+                            <div className={cn("group flex w-full items-center justify-center overflow-hidden bg-black", isFullscreen ? "absolute inset-0" : "relative aspect-video")}>
                                 {vod.media_url && vod.status === 'ready' ? (
                                     <>
                                         <video
@@ -1086,6 +1644,13 @@ export default function VodShow({
                                                 )
                                             }
                                         />
+                                        {/* Remote drawing canvas (students see coach's live drawing) */}
+                                        {!isCoach && (
+                                            <canvas
+                                                ref={remoteCanvasRef}
+                                                className="pointer-events-none absolute inset-0 z-[9] size-full"
+                                            />
+                                        )}
                                         <canvas
                                             ref={canvasRef}
                                             className={cn(
@@ -1098,6 +1663,7 @@ export default function VodShow({
                                             onPointerMove={pointerMove}
                                             onPointerUp={pointerUp}
                                             onPointerCancel={pointerUp}
+                                            onPointerLeave={pointerLeaveCanvas}
                                         />
                                     </>
                                 ) : vod.embed_url ? (
@@ -1106,6 +1672,12 @@ export default function VodShow({
                                             ref={youtubeMountRef}
                                             className="h-full w-full [&_iframe]:h-full [&_iframe]:w-full"
                                         />
+                                        {!isCoach && (
+                                            <canvas
+                                                ref={remoteCanvasRef}
+                                                className="pointer-events-none absolute inset-0 z-[9] size-full"
+                                            />
+                                        )}
                                         <canvas
                                             ref={canvasRef}
                                             className={cn(
@@ -1118,6 +1690,7 @@ export default function VodShow({
                                             onPointerMove={pointerMove}
                                             onPointerUp={pointerUp}
                                             onPointerCancel={pointerUp}
+                                            onPointerLeave={pointerLeaveCanvas}
                                         />
                                     </>
                                 ) : (
@@ -1128,11 +1701,29 @@ export default function VodShow({
                                     </div>
                                 )}
 
+                                {/* Remote cursor overlay (students only) */}
+                                {!isCoach && remoteCursor && (
+                                    <div
+                                        className="pointer-events-none absolute z-20 flex items-center gap-1"
+                                        style={{
+                                            left: `${remoteCursor.x * 100}%`,
+                                            top: `${remoteCursor.y * 100}%`,
+                                            transform: 'translate(-2px, -2px)',
+                                        }}
+                                    >
+                                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                                            <path d="M2 2L7 14L9.5 9.5L14 7L2 2Z" fill="#fb2c4d" stroke="#fff" strokeWidth="1" />
+                                        </svg>
+                                        <span className="rounded bg-[#fb2c4d] px-1.5 py-0.5 text-[10px] font-semibold text-white shadow">
+                                            Coach
+                                        </span>
+                                    </div>
+                                )}
+
                                 {/* Floating tool pill */}
                                 {!readOnly &&
-                                    !isFullscreen &&
                                     hasVisualReviewSurface && (
-                                        <div className="absolute bottom-[84px] left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-white/[0.12] bg-[rgba(18,14,20,.74)] px-1.5 py-1.5 shadow-[0_18px_50px_rgba(0,0,0,.5)] backdrop-blur-md">
+                                        <div className={cn("absolute left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-white/[0.12] bg-[rgba(18,14,20,.74)] px-1.5 py-1.5 shadow-[0_18px_50px_rgba(0,0,0,.5)] backdrop-blur-md", isFullscreen ? "bottom-28" : "bottom-4")}>
                                             {toolButtons.map((t) => (
                                                 <button
                                                     key={t.id}
@@ -1151,7 +1742,7 @@ export default function VodShow({
                                                 </button>
                                             ))}
                                             <div className="mx-1 h-[22px] w-px bg-white/[0.14]" />
-                                            {colors.map((c, i) => (
+                                            {colors.map((c) => (
                                                 <button
                                                     key={c}
                                                     type="button"
@@ -1177,6 +1768,12 @@ export default function VodShow({
                                                     setActiveStroke(null);
                                                     setActiveArrowStroke(null);
                                                     setLaserStrokes([]);
+
+                                                    if (isLive && isCoach && channelRef.current) {
+                                                        channelRef.current.whisper('drawing.clear', {});
+                                                        remoteStrokesRef.current.clear();
+                                                        setRemoteVersion((v) => v + 1);
+                                                    }
                                                 }}
                                                 className="grid size-9 place-items-center rounded-[10px] text-white/70 hover:bg-white/[0.08] hover:text-white"
                                             >
@@ -1185,7 +1782,7 @@ export default function VodShow({
                                         </div>
                                     )}
 
-                                {/* Fullscreen side toolbar (widths + presets) */}
+                                {/* Fullscreen side toolbar */}
                                 {!readOnly &&
                                     isFullscreen &&
                                     hasVisualReviewSurface && (
@@ -1243,9 +1840,9 @@ export default function VodShow({
                                 )}
                             </div>
 
-                            {/* Player controls bar — below video in normal mode, overlaid in fullscreen */}
+                            {/* Player controls bar */}
                             {hasVisualReviewSurface && (
-                                <div className="fullscreen:absolute fullscreen:inset-x-0 fullscreen:bottom-0 fullscreen:z-10 fullscreen:border-0 fullscreen:bg-gradient-to-t fullscreen:from-[rgba(8,6,10,0.88)] fullscreen:pt-10 fullscreen:pb-4 border-t border-white/[0.08] bg-[#0c0b0f] px-4 py-3">
+                                <div className={cn("bg-[#0c0b0f] px-4", isFullscreen ? "absolute inset-x-0 bottom-0 z-10 border-0 bg-gradient-to-t from-[rgba(8,6,10,0.88)] pt-10 pb-4" : "border-t border-white/[0.08] py-3")}>
                                     {/* Scrubber */}
                                     <div
                                         className="relative mb-2.5 flex h-3.5 cursor-pointer items-center"
@@ -1269,7 +1866,6 @@ export default function VodShow({
                                                     'linear-gradient(90deg, #e11d48, #fb2c4d)',
                                             }}
                                         />
-                                        {/* Timestamp pins */}
                                         {timestamps.map((ts) => (
                                             <button
                                                 key={ts.id}
@@ -1360,8 +1956,10 @@ export default function VodShow({
                                                         e.target.value,
                                                     );
                                                     setVolume(v);
-                                                    if (v > 0 && isMuted)
-                                                        setIsMuted(false);
+
+                                                    if (v > 0 && isMuted) {
+setIsMuted(false);
+}
                                                 }}
                                                 className="w-20 cursor-pointer accent-[#fb2c4d]"
                                                 aria-label="Volume"
@@ -1413,7 +2011,7 @@ export default function VodShow({
                             )}
                         </div>
 
-                        {/* Inline toolbar (when not fullscreen) */}
+                        {/* Inline toolbar */}
                         {!isFullscreen && (
                             <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-white/[0.08] bg-[#15131b] p-3">
                                 {toolButtons.map((t) => (
@@ -1500,6 +2098,10 @@ export default function VodShow({
                                     onClick={() => {
                                         setDraftStrokes([]);
                                         setDraftArrowStrokes([]);
+
+                                        if (isLive && isCoach && channelRef.current) {
+                                            channelRef.current.whisper('drawing.clear', {});
+                                        }
                                     }}
                                     className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] px-3 py-1.5 text-[13px] font-medium text-[#a8a2b6] hover:text-[#f4f1f7] disabled:opacity-50"
                                 >
@@ -1554,7 +2156,7 @@ export default function VodShow({
                     </div>
 
                     {/* Right: conversation sidebar */}
-                    <div className="flex max-h-[calc(100vh-8rem)] min-h-[420px] flex-col overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#15131b]">
+                    <div className="sticky top-14 flex h-full flex-col overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#15131b]">
                         <div className="flex items-center gap-2.5 border-b border-white/[0.08] px-5 py-4">
                             <MessageSquare className="size-[17px] text-[#fb2c4d]" />
                             <span className="text-base font-semibold text-[#f4f1f7]">
@@ -1633,17 +2235,20 @@ export default function VodShow({
                                                                     new Set(
                                                                         prev,
                                                                     );
+
                                                                 if (
                                                                     e.target
                                                                         .checked
-                                                                )
-                                                                    next.add(
+                                                                ) {
+next.add(
                                                                         s.id,
                                                                     );
-                                                                else
-                                                                    next.delete(
+} else {
+next.delete(
                                                                         s.id,
                                                                     );
+}
+
                                                                 return next;
                                                             },
                                                         );
@@ -1675,6 +2280,7 @@ export default function VodShow({
                                 const isSelected =
                                     selectedTimestampId === ts.id;
                                 const dot = categoryDot(ts.tags);
+
                                 return (
                                     <button
                                         key={ts.id}
@@ -1848,8 +2454,83 @@ export default function VodShow({
                             </form>
                         )}
                     </div>
+                    </div>
                 </div>
             </div>
+
+            {/* Chat panel — slide-in from right, over the sidebar */}
+            {isLive && showChat && (
+                <div className="fixed right-0 top-0 z-50 flex h-screen w-[340px] flex-col border-l border-white/[0.08] bg-[#0f0d14] shadow-2xl">
+                    <div className="flex items-center gap-2.5 border-b border-white/[0.08] px-5 py-4">
+                        <MessageCircle className="size-[17px] text-[#fb2c4d]" />
+                        <span className="text-base font-semibold text-[#f4f1f7]">
+                            Live Chat
+                        </span>
+                        <span className="size-1.5 animate-pulse rounded-full bg-[#fb2c4d]" />
+                        <button
+                            type="button"
+                            onClick={() => setShowChat(false)}
+                            className="ml-auto grid size-8 place-items-center rounded-lg text-[#a8a2b6] hover:bg-white/[0.06] hover:text-[#f4f1f7]"
+                        >
+                            <X className="size-4" />
+                        </button>
+                    </div>
+
+                    <div className="flex-1 overflow-auto px-4 py-3 space-y-3">
+                        {chatMessages.length === 0 ? (
+                            <p className="py-8 text-center text-[13px] text-[#6f6a80]">
+                                No messages yet. Say something!
+                            </p>
+                        ) : (
+                            chatMessages.map((msg) => (
+                                <div
+                                    key={msg.id}
+                                    className={cn(
+                                        'flex flex-col gap-0.5',
+                                        msg.userId === auth.user.id && 'items-end',
+                                    )}
+                                >
+                                    <span className="text-[11px] text-[#6f6a80]">
+                                        {msg.userName}
+                                    </span>
+                                    <span
+                                        className={cn(
+                                            'max-w-[260px] rounded-[14px] px-3.5 py-2 text-[13px] leading-relaxed',
+                                            msg.userId === auth.user.id
+                                                ? 'rounded-tr-sm bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white'
+                                                : 'rounded-tl-sm bg-[#1c1925] text-[#dcd9e6]',
+                                        )}
+                                    >
+                                        {msg.message}
+                                    </span>
+                                </div>
+                            ))
+                        )}
+                        <div ref={chatEndRef} />
+                    </div>
+
+                    <form
+                        onSubmit={sendChat}
+                        className="flex items-center gap-2 border-t border-white/[0.08] bg-[#1c1925] px-4 py-3"
+                    >
+                        <input
+                            type="text"
+                            placeholder="Send a message…"
+                            value={chatInput}
+                            onChange={(e) => setChatInput(e.target.value)}
+                            maxLength={500}
+                            className="h-9 flex-1 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] outline-none placeholder:text-[#6f6a80] focus:border-[rgba(251,44,77,0.32)]"
+                        />
+                        <button
+                            type="submit"
+                            disabled={!chatInput.trim()}
+                            className="grid size-9 place-items-center rounded-lg bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white disabled:opacity-40"
+                        >
+                            <Send className="size-4" />
+                        </button>
+                    </form>
+                </div>
+            )}
 
             <StrategyModal
                 open={showStrategyModal}
@@ -1883,5 +2564,6 @@ function formatTime(seconds: number) {
     const safeSeconds = Number.isFinite(seconds) ? seconds : 0;
     const minutes = Math.floor(safeSeconds / 60);
     const remainder = Math.floor(safeSeconds % 60);
+
     return `${minutes}:${String(remainder).padStart(2, '0')}`;
 }

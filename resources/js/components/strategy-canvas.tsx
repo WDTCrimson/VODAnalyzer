@@ -219,18 +219,23 @@ export default function StrategyCanvas({
             if (e.key === 'Escape') {
                 if (editingCalloutId) {
                     setEditingCalloutId(null);
+
                     return;
                 }
+
                 if (activeStroke) {
                     setActiveStroke(null);
                     activeStrokeRef.current = null;
+
                     return;
                 }
 
                 if (selectedId) {
                     setSelectedId(null);
+
                     return;
                 }
+
                 setTool('select');
             }
 
@@ -251,21 +256,29 @@ export default function StrategyCanvas({
                 !e.shiftKey
             ) {
                 e.preventDefault();
+
                 if (e.repeat) {
                     return;
                 }
+
                 undo();
             }
         }
 
         window.addEventListener('keydown', onKeyDown);
+
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [readOnly, editingCalloutId, activeStroke, selectedId]);
 
     const handlePointerDown = useCallback(
         (e: React.PointerEvent) => {
-            if (readOnly || !contentRef.current) return;
-            if (editingCalloutId) return;
+            if (readOnly || !contentRef.current) {
+return;
+}
+
+            if (editingCalloutId) {
+return;
+}
 
             // Right-click drag to pan
             if (e.button === 2) {
@@ -274,6 +287,7 @@ export default function StrategyCanvas({
                 setIsPanning(true);
                 panStartRef.current = { x: e.clientX, y: e.clientY };
                 panOriginRef.current = { ...pan };
+
                 return;
             }
 
@@ -283,15 +297,23 @@ export default function StrategyCanvas({
                 activeStrokeRef.current = [pt];
                 setActiveStroke([pt]);
                 e.currentTarget.setPointerCapture(e.pointerId);
+
                 return;
             }
 
             if (tool === 'icon') {
-                if (!placingChampionId) return;
+                if (!placingChampionId) {
+return;
+}
+
                 const champ = championAssets.find(
                     (c) => c.id === placingChampionId,
                 );
-                if (!champ) return;
+
+                if (!champ) {
+return;
+}
+
                 const el: StrategyElement = {
                     type: 'icon',
                     id: uid(),
@@ -302,6 +324,7 @@ export default function StrategyCanvas({
                     imageUrl: champ.image_url ?? '',
                 };
                 commit([...elementsRef.current, el]);
+
                 return;
             }
 
@@ -314,6 +337,7 @@ export default function StrategyCanvas({
                     wardType: placingWardType,
                 };
                 commit([...elementsRef.current, el]);
+
                 return;
             }
 
@@ -328,16 +352,22 @@ export default function StrategyCanvas({
                 };
                 commit([...elementsRef.current, el]);
                 setCalloutIndex((n) => n + 1);
+
                 return;
             }
 
             if (tool === 'select') {
                 const clicked = elements.find((el) => {
-                    if (!('x' in el)) return false;
+                    if (!('x' in el)) {
+return false;
+}
+
                     const dx = pt.x - el.x;
                     const dy = pt.y - el.y;
+
                     return Math.sqrt(dx * dx + dy * dy) < 0.075;
                 });
+
                 if (clicked) {
                     setSelectedId(clicked.id);
                     setDraggingId(clicked.id);
@@ -364,7 +394,9 @@ export default function StrategyCanvas({
 
     const handlePointerMove = useCallback(
         (e: React.PointerEvent) => {
-            if (!contentRef.current) return;
+            if (!contentRef.current) {
+return;
+}
 
             if (isPanning) {
                 const dx = e.clientX - panStartRef.current.x;
@@ -373,6 +405,7 @@ export default function StrategyCanvas({
                     x: panOriginRef.current.x + dx,
                     y: panOriginRef.current.y + dy,
                 });
+
                 return;
             }
 
@@ -390,8 +423,10 @@ export default function StrategyCanvas({
                     const next = [...prev, pt];
 
                     activeStrokeRef.current = next;
+
                     return next;
                 });
+
                 return;
             }
 
@@ -424,17 +459,23 @@ export default function StrategyCanvas({
         (e: React.PointerEvent) => {
             if (isPanning) {
                 setIsPanning(false);
+
                 try {
                     e.currentTarget.releasePointerCapture(e.pointerId);
                 } catch {
                     /* pointer may not be captured */
                 }
+
                 return;
             }
 
-            if (!contentRef.current) return;
+            if (!contentRef.current) {
+return;
+}
+
             if (tool === 'draw' && activeStrokeRef.current) {
                 const stroke = activeStrokeRef.current;
+
                 if (stroke.length > 1) {
                     const el: StrategyElement = {
                         type: 'draw',
@@ -445,21 +486,26 @@ export default function StrategyCanvas({
                     };
                     commit([...elementsRef.current, el]);
                 }
+
                 setActiveStroke(null);
                 activeStrokeRef.current = null;
+
                 try {
                     e.currentTarget.releasePointerCapture(e.pointerId);
                 } catch {
                     /* pointer may not be captured */
                 }
+
                 return;
             }
 
             if (draggingId && hasDraggedRef.current) {
                 commit([...elementsRef.current]);
             }
+
             setDraggingId(null);
             hasDraggedRef.current = false;
+
             try {
                 e.currentTarget.releasePointerCapture(e.pointerId);
             } catch {
@@ -471,7 +517,10 @@ export default function StrategyCanvas({
 
     const handleDoubleClick = useCallback(
         (e: React.MouseEvent) => {
-            if (readOnly || !contentRef.current) return;
+            if (readOnly || !contentRef.current) {
+return;
+}
+
             if (tool === 'select') {
                 const pt = normalizePoint(
                     contentRef.current,
@@ -479,11 +528,16 @@ export default function StrategyCanvas({
                     e.clientY,
                 );
                 const clicked = elements.find((el) => {
-                    if (!('x' in el)) return false;
+                    if (!('x' in el)) {
+return false;
+}
+
                     const dx = pt.x - el.x;
                     const dy = pt.y - el.y;
+
                     return Math.sqrt(dx * dx + dy * dy) < 0.075;
                 });
+
                 if (clicked?.type === 'callout') {
                     setEditingCalloutId(clicked.id);
                     setSelectedId(clicked.id);
@@ -496,7 +550,10 @@ export default function StrategyCanvas({
     const handleWheel = useCallback(
         (e: React.WheelEvent) => {
             e.preventDefault();
-            if (!wrapperRef.current) return;
+
+            if (!wrapperRef.current) {
+return;
+}
 
             const rect = wrapperRef.current.getBoundingClientRect();
             const mx = e.clientX - rect.left;
@@ -663,6 +720,7 @@ export default function StrategyCanvas({
                                 const count = elements.filter(
                                     (el) => el.type === type,
                                 ).length;
+
                                 return (
                                     <DropdownMenuItem
                                         key={type}
@@ -901,6 +959,7 @@ export default function StrategyCanvas({
                                 draggable={false}
                                 onLoad={(e) => {
                                     const img = e.currentTarget;
+
                                     if (img.naturalWidth && img.naturalHeight) {
                                         setImageAspect(
                                             img.naturalWidth /
@@ -944,6 +1003,7 @@ export default function StrategyCanvas({
                                         />
                                     ));
                                 }
+
                                 return null;
                             })}
 
@@ -971,6 +1031,7 @@ export default function StrategyCanvas({
                         {elements.map((el) => {
                             if (el.type === 'icon') {
                                 const isSelected = selectedId === el.id;
+
                                 return (
                                     <div
                                         key={el.id}
@@ -1012,8 +1073,10 @@ export default function StrategyCanvas({
                                     </div>
                                 );
                             }
+
                             if (el.type === 'ward') {
                                 const isSelected = selectedId === el.id;
+
                                 return (
                                     <div
                                         key={el.id}
@@ -1043,9 +1106,11 @@ export default function StrategyCanvas({
                                     </div>
                                 );
                             }
+
                             if (el.type === 'callout') {
                                 const isSelected = selectedId === el.id;
                                 const isEditing = editingCalloutId === el.id;
+
                                 return (
                                     <div
                                         key={el.id}
@@ -1112,6 +1177,7 @@ export default function StrategyCanvas({
                                     </div>
                                 );
                             }
+
                             return null;
                         })}
                         </div>

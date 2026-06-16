@@ -67,6 +67,7 @@ type Props = {
 const todayInputValue = () => {
     const date = new Date();
     date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+
     return date.toISOString().slice(0, 10);
 };
 
@@ -558,11 +559,26 @@ const COMFORT_LEVELS = [
 ] as const;
 
 function getComfortLevel(proficiency: number) {
-    if (proficiency >= 5) return COMFORT_LEVELS[0]; // Z
-    if (proficiency >= 4) return COMFORT_LEVELS[1]; // S
-    if (proficiency >= 3) return COMFORT_LEVELS[2]; // A
-    if (proficiency >= 2) return COMFORT_LEVELS[3]; // B
-    if (proficiency >= 1) return COMFORT_LEVELS[4]; // C
+    if (proficiency >= 5) {
+return COMFORT_LEVELS[0];
+} // Z
+
+    if (proficiency >= 4) {
+return COMFORT_LEVELS[1];
+} // S
+
+    if (proficiency >= 3) {
+return COMFORT_LEVELS[2];
+} // A
+
+    if (proficiency >= 2) {
+return COMFORT_LEVELS[3];
+} // B
+
+    if (proficiency >= 1) {
+return COMFORT_LEVELS[4];
+} // C
+
     return COMFORT_LEVELS[5];                       // D
 }
 
@@ -681,6 +697,7 @@ function PoolEditor({
             <div className="overflow-hidden rounded-xl border border-white/8 divide-y divide-white/5">
                 {visibleItems.map((item, index) => {
                     const current = getComfortLevel(item.proficiency);
+
                     return (
                         <div key={index} className="group flex items-center gap-3 bg-[#0c0b0f] px-3 py-3 hover:bg-[#111018]">
                             <input
@@ -693,6 +710,7 @@ function PoolEditor({
                             <div className="flex items-center gap-1">
                                 {COMFORT_LEVELS.map((lvl) => {
                                     const isActive = current.label === lvl.label;
+
                                     return (
                                         <button
                                             key={lvl.label}
@@ -758,6 +776,7 @@ function ActivityChart({ data }: { data: ActivityMonth[] }) {
                     const tsH = Math.round((timestamps / maxVal) * 48);
                     const vodH = Math.round((vods / maxVal) * 48);
                     const label = new Date(month + '-15').toLocaleDateString('en-US', { month: 'short' });
+
                     return (
                         <div key={month} className="flex flex-1 flex-col items-center gap-1.5">
                             <div className="flex h-12 items-end gap-0.5">
@@ -789,6 +808,7 @@ function formatTime(seconds: number) {
     const safeSeconds = Number.isFinite(seconds) ? seconds : 0;
     const minutes = Math.floor(safeSeconds / 60);
     const remainder = Math.floor(safeSeconds % 60);
+
     return `${minutes}:${String(remainder).padStart(2, '0')}`;
 }
 

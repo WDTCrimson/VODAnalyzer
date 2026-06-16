@@ -35,6 +35,7 @@ export type ReviewSession = {
     title: string;
     game: string;
     share_token?: string;
+    is_live?: boolean;
     player?: Player | null;
     vods_count?: number;
     last_reviewed_at?: string | null;
