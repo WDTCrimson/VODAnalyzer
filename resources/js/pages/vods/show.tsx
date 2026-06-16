@@ -879,8 +879,20 @@ return;
 
                             player.setPlaybackRate(playbackRate);
                             player.setVolume((isMuted ? 0 : volume) * 100);
-                            setDuration(player.getDuration() || 0);
+                            const dur = player.getDuration() || 0;
+                            setDuration(dur);
                             setCurrentTime(player.getCurrentTime() || 0);
+
+                            if (dur && !vod.duration_seconds) {
+                                void fetch(`/vods/${vod.id}/duration`, {
+                                    method: 'PATCH',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '',
+                                    },
+                                    body: JSON.stringify({ duration_seconds: dur }),
+                                });
+                            }
                         },
                         onStateChange: (event) => {
                             setIsPlaying(

@@ -381,11 +381,19 @@ matchesFilter = vod.source_type === 'local';
                                                         background: `radial-gradient(120% 95% at 50% 0%, rgba(${accent},.28), #0a0810 72%)`,
                                                     }}
                                                 >
+                                                    {vod.thumbnail_url && (
+                                                        <img
+                                                            src={vod.thumbnail_url}
+                                                            alt=""
+                                                            className="absolute inset-0 size-full object-cover"
+                                                        />
+                                                    )}
                                                     <div
                                                         className="absolute inset-0 opacity-55"
                                                         style={{
-                                                            background:
-                                                                'repeating-linear-gradient(60deg,rgba(251,44,77,.06) 0 1px,transparent 1px 42px),repeating-linear-gradient(-60deg,rgba(167,139,250,.05) 0 1px,transparent 1px 42px)',
+                                                            background: vod.thumbnail_url
+                                                                ? 'linear-gradient(to top, rgba(10,8,16,.85) 0%, rgba(10,8,16,.3) 100%)'
+                                                                : 'repeating-linear-gradient(60deg,rgba(251,44,77,.06) 0 1px,transparent 1px 42px),repeating-linear-gradient(-60deg,rgba(167,139,250,.05) 0 1px,transparent 1px 42px)',
                                                         }}
                                                     />
                                                     <span

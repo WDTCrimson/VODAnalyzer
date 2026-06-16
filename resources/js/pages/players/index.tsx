@@ -290,7 +290,7 @@ return;
                     animationDelay: `${index * 55}ms`,
                 }}
             >
-                <Link href={`/players/${player.id}`} className="absolute inset-0 rounded-[18px]" />
+                <Link href={`/players/${player.id}`} className="absolute inset-0 z-1 rounded-[18px]" />
                 <div className="relative flex items-center gap-3">
                     <span className="grid size-10 place-items-center rounded-full bg-linear-to-br from-[#ff8094] to-crimson text-sm font-semibold text-white">
                         {player.name[0]}

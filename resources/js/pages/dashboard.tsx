@@ -323,9 +323,18 @@ return;
                                                         background: `radial-gradient(120% 100% at 50% 0%, rgba(${accent},.3), #0a0810 72%)`,
                                                     }}
                                                 >
+                                                    {v.thumbnail_url && (
+                                                        <img
+                                                            src={v.thumbnail_url}
+                                                            alt=""
+                                                            className="absolute inset-0 size-full object-cover"
+                                                        />
+                                                    )}
                                                     <div className="absolute inset-0 opacity-50"
                                                         style={{
-                                                            background: 'repeating-linear-gradient(60deg,rgba(251,44,77,.06) 0 1px,transparent 1px 40px),repeating-linear-gradient(-60deg,rgba(167,139,250,.05) 0 1px,transparent 1px 40px)',
+                                                            background: v.thumbnail_url
+                                                                ? 'linear-gradient(to top, rgba(10,8,16,.85) 0%, rgba(10,8,16,.3) 100%)'
+                                                                : 'repeating-linear-gradient(60deg,rgba(251,44,77,.06) 0 1px,transparent 1px 40px),repeating-linear-gradient(-60deg,rgba(167,139,250,.05) 0 1px,transparent 1px 40px)',
                                                         }}
                                                     />
                                                     <div className="absolute left-1/2 top-1/2 grid size-[38px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-[rgba(12,8,12,.55)] text-white backdrop-blur-sm">

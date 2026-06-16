@@ -98,6 +98,14 @@ class Vod extends Model
 
     public function getThumbnailUrlAttribute(): ?string
     {
-        return $this->thumbnail_path ? Storage::disk('local')->url($this->thumbnail_path) : null;
+        if ($this->thumbnail_path) {
+            return Storage::disk('local')->url($this->thumbnail_path);
+        }
+
+        if ($this->external_id) {
+            return "https://img.youtube.com/vi/{$this->external_id}/hqdefault.jpg";
+        }
+
+        return null;
     }
 }

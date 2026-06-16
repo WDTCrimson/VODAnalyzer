@@ -22,6 +22,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('vods', [VodController::class, 'store'])->name('vods.store');
     Route::post('vods/{vod}/share', [VodController::class, 'share'])->name('vods.share');
     Route::post('vods/{vod}/strategy', [VodController::class, 'storeStrategy'])->name('vods.strategy.store');
+    Route::patch('vods/{vod}/duration', [VodController::class, 'updateDuration'])->name('vods.duration.update');
     Route::get('vods/{vod}', [ReviewController::class, 'show'])->name('vods.show');
 
     Route::get('players', [PlayerController::class, 'index'])->name('players.index');

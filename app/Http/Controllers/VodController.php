@@ -274,6 +274,25 @@ class VodController extends Controller
         ];
     }
 
+    public function updateDuration(Request $request, Vod $vod): \Illuminate\Http\Response
+    {
+        $isOwner = $request->user()->id === $vod->user_id;
+        $isCoachOfOwner = $request->user()->isCoach()
+            && $vod->user?->coach_id === $request->user()->id;
+
+        abort_unless($isOwner || $isCoachOfOwner, 403);
+
+        $validated = $request->validate([
+            'duration_seconds' => ['required', 'numeric', 'min:1', 'max:86400'],
+        ]);
+
+        if (! $vod->duration_seconds) {
+            $vod->update(['duration_seconds' => $validated['duration_seconds']]);
+        }
+
+        return response()->noContent();
+    }
+
     public function share(Request $request, Vod $vod): RedirectResponse
     {
         $isOwner = $request->user()->id === $vod->user_id;
