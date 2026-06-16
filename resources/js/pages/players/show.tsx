@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { StudioNav } from '@/components/studio-nav';
 import type { ImprovementItem, Player, PoolItem } from '@/types';
 
 type VodItem = {
@@ -182,9 +181,7 @@ export default function PlayerShow({
     return (
         <>
             <Head title={`${player.name} Profile`} />
-            <div className="flex h-screen flex-col overflow-hidden bg-[#0c0b0f]">
-                <StudioNav active="players" />
-
+            <>
                 {/* Fixed page header */}
                 <div className="shrink-0 border-b border-white/6 bg-[#0c0b0f] px-8 py-4">
                     <Link
@@ -433,7 +430,7 @@ export default function PlayerShow({
                         </SidePanel>
                     </div>
                 </div>
-            </div>
+            </>
         </>
     );
 }

@@ -9,7 +9,6 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { StudioNav } from '@/components/studio-nav';
 import type { Player, ReviewSession, VodSummary } from '@/types';
 
 type Props = {
@@ -113,11 +112,8 @@ matchesFilter = vod.source_type === 'local';
     return (
         <>
             <Head title="VOD Library" />
-            <div className="relative flex h-screen flex-col overflow-hidden bg-[#0c0b0f]">
-                <StudioNav active="library" />
-
-                <div className="relative z-[1] flex-1 min-h-0 overflow-auto">
-                    <div className="p-7">
+            <div className="relative z-[1] flex-1 min-h-0 overflow-auto">
+                <div className="p-7">
                         <div className="flex items-end gap-5 mb-4">
                             <div>
                                 <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#fb2c4d]">
@@ -500,7 +496,6 @@ matchesFilter = vod.source_type === 'local';
                         </div>
                     </div>
                 </div>
-            </div>
         </>
     );
 }

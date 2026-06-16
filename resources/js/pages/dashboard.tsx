@@ -13,7 +13,6 @@ import {
     X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { StudioNav } from '@/components/studio-nav';
 import {
     Dialog,
     DialogContent,
@@ -224,11 +223,8 @@ return;
     return (
         <>
             <Head title="Dashboard" />
-            <div className="relative flex h-screen flex-col overflow-hidden bg-[#0c0b0f]">
-                <StudioNav active="dashboard" />
-
-                <div className="relative z-[1] flex-1 min-h-0 overflow-auto">
-                    <div className="p-7">
+            <div className="relative z-[1] flex-1 min-h-0 overflow-auto">
+                <div className="p-7">
                         {flash?.success && (
                             <div className="mb-4 rounded-xl border border-[rgba(47,214,166,0.25)] bg-[rgba(47,214,166,0.08)] px-4 py-2.5 text-[13px] text-[#2fd6a6]">
                                 {flash.success}
@@ -638,7 +634,6 @@ return;
                         </div>
                     </div>
                 </div>
-            </div>
 
             {/* Password Reset Dialog */}
             <Dialog open={!!resetTarget} onOpenChange={(open) => {

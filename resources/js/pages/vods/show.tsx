@@ -1386,7 +1386,7 @@ return;
                         </span>
                     </Link>
                     <div className="ml-1.5 flex items-center gap-2 text-[13px] text-[#6f6a80]">
-                        Library <ChevronRight className="size-3.5" />
+                        <Link href="/vods" className="hover:text-[#f4f1f7] transition-colors">Library</Link> <ChevronRight className="size-3.5" />
                         <span className="font-medium text-[#f4f1f7]">
                             {vod.title}
                         </span>

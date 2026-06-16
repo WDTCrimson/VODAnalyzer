@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import {
     Bell,
     Calendar,
@@ -25,7 +25,17 @@ const tabs: Tab[] = [
     { id: 'sessions', icon: <Calendar className="size-4" />, label: 'Sessions', href: '/sessions' },
 ];
 
-export function StudioNav({ active }: { active: string }) {
+function resolveActive(component: string): string {
+    if (component === 'dashboard') return 'dashboard';
+    if (component.startsWith('vods/')) return 'library';
+    if (component.startsWith('players/')) return 'players';
+    if (component.startsWith('sessions/')) return 'sessions';
+    return '';
+}
+
+export function StudioNav() {
+    const { component } = usePage();
+    const active = resolveActive(component);
     return (
         <div className="relative z-10 flex items-center gap-4 border-b border-white/[0.08] px-7 py-4">
             <Link href={dashboard()} className="flex items-center gap-2.5">

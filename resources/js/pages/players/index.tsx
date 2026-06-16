@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { StudioNav } from '@/components/studio-nav';
 import {
     Dialog,
     DialogContent,
@@ -63,10 +62,7 @@ export default function PlayersIndex({ players, students }: Props) {
     return (
         <>
             <Head title="Players" />
-            <div className="relative flex h-screen flex-col overflow-hidden bg-[#0c0b0f]">
-                <StudioNav active="players" />
-
-                <div className="relative z-[1] min-h-0 flex-1 overflow-auto">
+            <div className="relative z-[1] min-h-0 flex-1 overflow-auto">
                     <div className="p-7">
                         {flash?.success && (
                             <div className="mb-4 rounded-xl border border-[rgba(47,214,166,0.25)] bg-[rgba(47,214,166,0.08)] px-4 py-2.5 text-[13px] text-[#2fd6a6]">
@@ -223,7 +219,6 @@ export default function PlayersIndex({ players, students }: Props) {
                         </div>
                     </div>
                 </div>
-            </div>
         </>
     );
 }

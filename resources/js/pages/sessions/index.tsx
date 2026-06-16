@@ -1,6 +1,5 @@
 import { Head } from '@inertiajs/react';
 import { Calendar, Film, UserRound } from 'lucide-react';
-import { StudioNav } from '@/components/studio-nav';
 import type { ReviewSession } from '@/types';
 
 type Props = {
@@ -11,10 +10,7 @@ export default function SessionsIndex({ sessions }: Props) {
     return (
         <>
             <Head title="Sessions" />
-            <div className="relative flex h-screen flex-col overflow-hidden bg-[#0c0b0f]">
-                <StudioNav active="sessions" />
-
-                <div className="relative z-[1] flex-1 min-h-0 overflow-auto">
+            <div className="relative z-[1] flex-1 min-h-0 overflow-auto">
                     <div className="p-7">
                         <div className="flex items-end gap-5 mb-6">
                             <div>
@@ -83,7 +79,6 @@ export default function SessionsIndex({ sessions }: Props) {
                         </div>
                     </div>
                 </div>
-            </div>
         </>
     );
 }
