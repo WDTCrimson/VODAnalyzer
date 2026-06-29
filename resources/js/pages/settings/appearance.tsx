@@ -25,7 +25,7 @@ export default function AppearancePage() {
                         Theme
                     </h2>
                     <p className="mt-1 text-[13px] text-[#a8a2b6]">
-                        Choose how VODAnalyzer looks for you
+                        Choose how Crimson Forge looks for you
                     </p>
                 </div>
 

@@ -64,7 +64,7 @@ export function StudioNav() {
                     <Zap className="size-4" />
                 </span>
                 <span className="text-[15px] font-semibold text-[#f4f1f7]">
-                    VOD<span className="text-[#fb2c4d]">Analyzer</span>
+                    Crimson<span className="text-crimson">Forge</span>
                 </span>
             </Link>
 

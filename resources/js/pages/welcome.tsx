@@ -22,7 +22,7 @@ export default function Welcome() {
 
     return (
         <>
-            <Head title="VOD Analyzer" />
+            <Head title="Crimson Forge" />
             <main className="min-h-screen bg-zinc-950 text-zinc-50">
                 <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-5 py-5">
                     <Link
@@ -32,7 +32,7 @@ export default function Welcome() {
                         <span className="flex size-9 items-center justify-center rounded-md bg-emerald-500 text-zinc-950">
                             <Film className="size-5" />
                         </span>
-                        <span>VOD Analyzer</span>
+                        <span>Crimson Forge</span>
                     </Link>
 
                     <nav className="flex items-center gap-2">
