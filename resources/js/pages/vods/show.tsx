@@ -109,6 +109,23 @@ type ChatMsg = {
 
 type PresenceMember = { id: number; name: string; role: string };
 
+const shortcutTools: Tool[] = ['select', 'draw', 'arrow', 'laser'];
+
+function isTypingTarget(target: EventTarget | null) {
+    if (!(target instanceof HTMLElement)) {
+        return false;
+    }
+
+    const tagName = target.tagName.toLowerCase();
+
+    return (
+        tagName === 'input' ||
+        tagName === 'textarea' ||
+        tagName === 'select' ||
+        target.isContentEditable
+    );
+}
+
 type YouTubePlayer = {
     playVideo: () => void;
     pauseVideo: () => void;
@@ -1087,41 +1104,50 @@ export default function VodShow({
     const strategyMapImageUrl =
         sortedAssets.maps[0]?.image_url ?? defaultStrategyMapImageUrl;
 
-    function broadcastPlayback(time: number, playing: boolean) {
-        if (!isLive || !isCoach || receivingSyncRef.current) {
-            return;
-        }
+    const broadcastPlayback = useCallback(
+        (time: number, playing: boolean) => {
+            if (!isLive || !isCoach || receivingSyncRef.current) {
+                return;
+            }
 
-        void fetch(`/vods/${vod.id}/live/playback`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN':
-                    (
-                        document.querySelector(
-                            'meta[name="csrf-token"]',
-                        ) as HTMLMetaElement
-                    )?.content ?? '',
-            },
-            body: JSON.stringify({ current_time: time, is_playing: playing }),
-        });
-    }
+            void fetch(`/vods/${vod.id}/live/playback`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN':
+                        (
+                            document.querySelector(
+                                'meta[name="csrf-token"]',
+                            ) as HTMLMetaElement
+                        )?.content ?? '',
+                },
+                body: JSON.stringify({
+                    current_time: time,
+                    is_playing: playing,
+                }),
+            });
+        },
+        [isCoach, isLive, vod.id],
+    );
 
-    function seek(seconds: number) {
-        if (videoRef.current) {
-            videoRef.current.currentTime = seconds;
-            videoRef.current.pause();
-        }
+    const seek = useCallback(
+        (seconds: number) => {
+            if (videoRef.current) {
+                videoRef.current.currentTime = seconds;
+                videoRef.current.pause();
+            }
 
-        if (youtubePlayerRef.current) {
-            youtubePlayerRef.current.seekTo(seconds, true);
-        }
+            if (youtubePlayerRef.current) {
+                youtubePlayerRef.current.seekTo(seconds, true);
+            }
 
-        setCurrentTime(seconds);
-        broadcastPlayback(seconds, false);
-    }
+            setCurrentTime(seconds);
+            broadcastPlayback(seconds, false);
+        },
+        [broadcastPlayback],
+    );
 
-    function togglePlayback() {
+    const togglePlayback = useCallback(() => {
         if (videoRef.current) {
             const willPlay = videoRef.current.paused;
 
@@ -1151,12 +1177,18 @@ export default function VodShow({
         }
 
         broadcastPlayback(youtubePlayer.getCurrentTime(), willPlay);
-    }
+    }, [broadcastPlayback, isPlaying]);
 
-    function skipBy(seconds: number) {
-        const nextTime = Math.max(0, Math.min(duration, currentTime + seconds));
-        seek(nextTime);
-    }
+    const skipBy = useCallback(
+        (seconds: number) => {
+            const nextTime = Math.max(
+                0,
+                Math.min(duration, currentTime + seconds),
+            );
+            seek(nextTime);
+        },
+        [currentTime, duration, seek],
+    );
 
     function toggleFullscreen() {
         const surface = reviewSurfaceRef.current;
@@ -1188,7 +1220,7 @@ export default function VodShow({
         );
     }
 
-    function saveAnnotation() {
+    const saveAnnotation = useCallback(() => {
         if (
             !selectedTimestampId ||
             (draftStrokes.length === 0 && draftArrowStrokes.length === 0)
@@ -1217,7 +1249,100 @@ export default function VodShow({
                 },
             },
         );
-    }
+    }, [
+        currentTime,
+        draftArrowStrokes,
+        draftStrokes,
+        drawColor,
+        lineWidth,
+        selectedTimestampId,
+        vod.id,
+    ]);
+
+    useEffect(() => {
+        function handleKeyDown(event: KeyboardEvent) {
+            const key = event.key.toLowerCase();
+            const isSaveShortcut =
+                (event.metaKey || event.ctrlKey) && key === 's';
+
+            if (
+                isTypingTarget(event.target) ||
+                showStrategyModal ||
+                event.altKey ||
+                (event.metaKey && !isSaveShortcut) ||
+                (event.ctrlKey && !isSaveShortcut)
+            ) {
+                return;
+            }
+
+            if (isSaveShortcut) {
+                event.preventDefault();
+
+                if (
+                    !readOnly &&
+                    selectedTimestampId &&
+                    (draftStrokes.length > 0 || draftArrowStrokes.length > 0)
+                ) {
+                    saveAnnotation();
+                }
+
+                return;
+            }
+
+            if (!hasVisualReviewSurface) {
+                return;
+            }
+
+            if (event.code === 'Space') {
+                event.preventDefault();
+                togglePlayback();
+                return;
+            }
+
+            if (key === 'arrowleft') {
+                event.preventDefault();
+                skipBy(event.shiftKey ? -30 : -5);
+                return;
+            }
+
+            if (key === 'arrowright') {
+                event.preventDefault();
+                skipBy(event.shiftKey ? 30 : 5);
+                return;
+            }
+
+            if (key === 'f') {
+                event.preventDefault();
+                toggleFullscreen();
+                return;
+            }
+
+            const toolIndex = Number(key) - 1;
+
+            if (
+                !readOnly &&
+                toolIndex >= 0 &&
+                toolIndex < shortcutTools.length
+            ) {
+                event.preventDefault();
+                setTool(shortcutTools[toolIndex]);
+            }
+        }
+
+        document.addEventListener('keydown', handleKeyDown);
+
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, [
+        draftArrowStrokes.length,
+        draftStrokes.length,
+        hasVisualReviewSurface,
+        readOnly,
+        saveAnnotation,
+        selectedTimestampId,
+        showStrategyModal,
+        skipBy,
+        togglePlayback,
+    ]);
 
     function selectDrawColor(color: string) {
         drawColorRef.current = color;
@@ -2166,6 +2291,19 @@ export default function VodShow({
                                                         {r}×
                                                     </button>
                                                 ))}
+                                                <span
+                                                    className="inline-flex h-[30px] items-center rounded-md border border-white/[0.08] bg-[#17141d] px-2 font-mono text-[11px] text-white/55"
+                                                    title={
+                                                        vod.external_id
+                                                            ? 'YouTube embeds control quality automatically'
+                                                            : 'Local VODs use source quality'
+                                                    }
+                                                    aria-label="Video quality"
+                                                >
+                                                    {vod.external_id
+                                                        ? 'Auto'
+                                                        : 'Source'}
+                                                </span>
                                                 {!readOnly && (
                                                     <button
                                                         type="button"
