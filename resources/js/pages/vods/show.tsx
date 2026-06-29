@@ -54,6 +54,31 @@ type Props = {
 
 type Tool = 'select' | 'draw' | 'arrow' | 'laser';
 
+function LaserPointerIcon({ className }: { className?: string }) {
+    return (
+        <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={className}
+            aria-hidden="true"
+        >
+            <path d="M3 12h12" />
+            <circle cx="17" cy="12" r="2.2" fill="currentColor" />
+            <path d="M17 3.5v4" />
+            <path d="M17 16.5v4" />
+            <path d="M10.5 5.5 14 8" />
+            <path d="M10.5 18.5 14 16" />
+            <path d="M23 12h-2.5" />
+            <path d="M20 5.5 18.5 8" />
+            <path d="M20 18.5 18.5 16" />
+        </svg>
+    );
+}
+
 type LaserStroke = {
     id: number;
     points: Stroke;
@@ -135,6 +160,9 @@ const colors = [
 
 const lineWidths = [2, 4, 6, 8];
 
+const defaultStrategyMapImageUrl =
+    'https://ddragon.leagueoflegends.com/cdn/16.9.1/img/map/map11.png';
+
 const laserFadeDurations = {
     short: 700,
     medium: 1400,
@@ -156,24 +184,24 @@ const categoryDot = (tags: string[]) => {
         const lower = tag.toLowerCase();
 
         if (lower.includes('mistake')) {
-return categoryColors.mistake;
-}
+            return categoryColors.mistake;
+        }
 
         if (lower.includes('macro')) {
-return categoryColors.macro;
-}
+            return categoryColors.macro;
+        }
 
         if (lower.includes('good')) {
-return categoryColors.good;
-}
+            return categoryColors.good;
+        }
 
         if (lower.includes('call')) {
-return categoryColors.call;
-}
+            return categoryColors.call;
+        }
 
         if (lower.includes('fight')) {
-return categoryColors.fight;
-}
+            return categoryColors.fight;
+        }
     }
 
     return '#a78bfa';
@@ -181,8 +209,8 @@ return categoryColors.fight;
 
 const categoryLabel = (tags: string[]) => {
     if (tags.length === 0) {
-return 'Note';
-}
+        return 'Note';
+    }
 
     const first = tags[0];
 
@@ -242,6 +270,7 @@ export default function VodShow({
     >(timestamps[0]?.id ?? null);
     const [tool, setTool] = useState<Tool>('select');
     const [drawColor, setDrawColor] = useState(colors[0]);
+    const drawColorRef = useRef(colors[0]);
     const [lineWidth, setLineWidth] = useState(4);
     const [laserFadePreset, setLaserFadePreset] =
         useState<LaserFadePreset>('medium');
@@ -274,16 +303,22 @@ export default function VodShow({
     // ── Live session state ──────────────────────────────────────────────────
     const [isLive, setIsLive] = useState(vod.review_session?.is_live ?? false);
     const [liveLoading, setLiveLoading] = useState(false);
-    const [presenceMembers, setPresenceMembers] = useState<PresenceMember[]>([]);
-    const [remoteCursor, setRemoteCursor] = useState<{ x: number; y: number } | null>(null);
+    const [presenceMembers, setPresenceMembers] = useState<PresenceMember[]>(
+        [],
+    );
+    const [remoteCursor, setRemoteCursor] = useState<{
+        x: number;
+        y: number;
+    } | null>(null);
     const [remoteVersion, setRemoteVersion] = useState(0);
     const remoteStrokesRef = useRef<Map<number, RemoteStroke>>(new Map());
-     
+
     const channelRef = useRef<any>(null);
     const receivingSyncRef = useRef(false);
     const lastCursorBroadcastRef = useRef(0);
     const lastDrawBroadcastRef = useRef(0);
     const activeStrokeIdRef = useRef(0);
+    const activeLaserStrokeIdRef = useRef<number | null>(null);
 
     // ── Chat state ──────────────────────────────────────────────────────────
     const [showChat, setShowChat] = useState(false);
@@ -294,15 +329,15 @@ export default function VodShow({
     // ── Echo presence channel ───────────────────────────────────────────────
     useEffect(() => {
         if (!vod.review_session) {
-return;
-}
+            return;
+        }
 
         let mounted = true;
 
         import('@/echo').then(({ default: echo }) => {
             if (!mounted) {
-return;
-}
+                return;
+            }
 
             const channel = echo.join(`review.${vod.id}`);
             channelRef.current = channel;
@@ -310,26 +345,26 @@ return;
             channel
                 .here((members: PresenceMember[]) => {
                     if (mounted) {
-setPresenceMembers(members);
-}
+                        setPresenceMembers(members);
+                    }
                 })
                 .joining((member: PresenceMember) => {
                     if (mounted) {
-setPresenceMembers((prev) => [...prev, member]);
-}
+                        setPresenceMembers((prev) => [...prev, member]);
+                    }
                 })
                 .leaving((member: PresenceMember) => {
                     if (mounted) {
-setPresenceMembers((prev) =>
+                        setPresenceMembers((prev) =>
                             prev.filter((m) => m.id !== member.id),
                         );
-}
+                    }
                 })
                 // Server-broadcast events
                 .listen('.live.started', () => {
                     if (mounted) {
-setIsLive(true);
-}
+                        setIsLive(true);
+                    }
                 })
                 .listen('.live.ended', () => {
                     if (mounted) {
@@ -340,114 +375,150 @@ setIsLive(true);
                         setRemoteCursor(null);
                     }
                 })
-                .listen('.playback.sync', (data: { current_time: number; is_playing: boolean }) => {
-                    if (!mounted || isCoach) {
-return;
-}
+                .listen(
+                    '.playback.sync',
+                    (data: { current_time: number; is_playing: boolean }) => {
+                        if (!mounted || isCoach) {
+                            return;
+                        }
 
-                    receivingSyncRef.current = true;
-                    const time = data.current_time;
+                        receivingSyncRef.current = true;
+                        const time = data.current_time;
 
-                    if (videoRef.current) {
-                        videoRef.current.currentTime = time;
+                        if (videoRef.current) {
+                            videoRef.current.currentTime = time;
 
-                        if (data.is_playing) {
-void videoRef.current.play();
-} else {
-videoRef.current.pause();
-}
-                    }
+                            if (data.is_playing) {
+                                void videoRef.current.play();
+                            } else {
+                                videoRef.current.pause();
+                            }
+                        }
 
-                    if (youtubePlayerRef.current) {
-                        youtubePlayerRef.current.seekTo(time, true);
+                        if (youtubePlayerRef.current) {
+                            youtubePlayerRef.current.seekTo(time, true);
 
-                        if (data.is_playing) {
-youtubePlayerRef.current.playVideo();
-} else {
-youtubePlayerRef.current.pauseVideo();
-}
-                    }
+                            if (data.is_playing) {
+                                youtubePlayerRef.current.playVideo();
+                            } else {
+                                youtubePlayerRef.current.pauseVideo();
+                            }
+                        }
 
-                    setCurrentTime(time);
-                    setTimeout(() => {
- receivingSyncRef.current = false; 
-}, 200);
-                })
-                .listen('.chat.message', (data: { user_id: number; user_name: string; message: string; sent_at: string }) => {
-                    if (!mounted) {
-return;
-}
+                        setCurrentTime(time);
+                        setTimeout(() => {
+                            receivingSyncRef.current = false;
+                        }, 200);
+                    },
+                )
+                .listen(
+                    '.chat.message',
+                    (data: {
+                        user_id: number;
+                        user_name: string;
+                        message: string;
+                        sent_at: string;
+                    }) => {
+                        if (!mounted) {
+                            return;
+                        }
 
-                    setChatMessages((prev) => [
-                        ...prev,
-                        {
-                            id: `${data.user_id}-${data.sent_at}`,
-                            userId: data.user_id,
-                            userName: data.user_name,
-                            message: data.message,
-                            sentAt: data.sent_at,
-                        },
-                    ]);
-                })
+                        setChatMessages((prev) => [
+                            ...prev,
+                            {
+                                id: `${data.user_id}-${data.sent_at}`,
+                                userId: data.user_id,
+                                userName: data.user_name,
+                                message: data.message,
+                                sentAt: data.sent_at,
+                            },
+                        ]);
+                    },
+                )
                 // Client events (whispers) for high-frequency drawing/cursor
-                .listenForWhisper('drawing.start', (data: { strokeId: number; tool: string; point: { x: number; y: number }; color: string; width: number }) => {
-                    if (!mounted || isCoach) {
-return;
-}
+                .listenForWhisper(
+                    'drawing.start',
+                    (data: {
+                        strokeId: number;
+                        tool: string;
+                        point: { x: number; y: number };
+                        color: string;
+                        width: number;
+                    }) => {
+                        if (!mounted || isCoach) {
+                            return;
+                        }
 
-                    remoteStrokesRef.current.set(data.strokeId, {
-                        strokeId: data.strokeId,
-                        tool: data.tool as RemoteStroke['tool'],
-                        points: [data.point],
-                        color: data.color,
-                        width: data.width,
-                        active: true,
-                    });
-                    setRemoteVersion((v) => v + 1);
-                })
-                .listenForWhisper('drawing.update', (data: { strokeId: number; newPoints: Stroke }) => {
-                    if (!mounted || isCoach) {
-return;
-}
-
-                    const stroke = remoteStrokesRef.current.get(data.strokeId);
-
-                    if (stroke) {
-                        stroke.points = [...stroke.points, ...data.newPoints];
+                        remoteStrokesRef.current.set(data.strokeId, {
+                            strokeId: data.strokeId,
+                            tool: data.tool as RemoteStroke['tool'],
+                            points: [data.point],
+                            color: data.color,
+                            width: data.width,
+                            active: true,
+                        });
                         setRemoteVersion((v) => v + 1);
-                    }
-                })
-                .listenForWhisper('drawing.end', (data: { strokeId: number }) => {
-                    if (!mounted || isCoach) {
-return;
-}
+                    },
+                )
+                .listenForWhisper(
+                    'drawing.update',
+                    (data: { strokeId: number; newPoints: Stroke }) => {
+                        if (!mounted || isCoach) {
+                            return;
+                        }
 
-                    const stroke = remoteStrokesRef.current.get(data.strokeId);
+                        const stroke = remoteStrokesRef.current.get(
+                            data.strokeId,
+                        );
 
-                    if (stroke) {
-                        stroke.active = false;
-                        setRemoteVersion((v) => v + 1);
-                    }
-                })
+                        if (stroke) {
+                            stroke.points = [
+                                ...stroke.points,
+                                ...data.newPoints,
+                            ];
+                            setRemoteVersion((v) => v + 1);
+                        }
+                    },
+                )
+                .listenForWhisper(
+                    'drawing.end',
+                    (data: { strokeId: number }) => {
+                        if (!mounted || isCoach) {
+                            return;
+                        }
+
+                        const stroke = remoteStrokesRef.current.get(
+                            data.strokeId,
+                        );
+
+                        if (stroke) {
+                            stroke.active = false;
+                            setRemoteVersion((v) => v + 1);
+                        }
+                    },
+                )
                 .listenForWhisper('drawing.clear', () => {
                     if (!mounted || isCoach) {
-return;
-}
+                        return;
+                    }
 
                     remoteStrokesRef.current.clear();
                     setRemoteVersion((v) => v + 1);
                 })
-                .listenForWhisper('cursor.moved', (data: { x: number; y: number }) => {
-                    if (!mounted || isCoach) {
-return;
-}
+                .listenForWhisper(
+                    'cursor.moved',
+                    (data: { x: number; y: number }) => {
+                        if (!mounted || isCoach) {
+                            return;
+                        }
 
-                    setRemoteCursor({ x: data.x, y: data.y });
-                })
+                        setRemoteCursor({ x: data.x, y: data.y });
+                    },
+                )
                 .listenForWhisper('cursor.left', () => {
                     if (!mounted || isCoach) {
-return;
-}
+                        return;
+                    }
 
                     setRemoteCursor(null);
                 });
@@ -460,7 +531,7 @@ return;
             });
             channelRef.current = null;
         };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [vod.id, vod.review_session?.id]);
 
     // Auto-scroll chat to bottom
@@ -674,8 +745,8 @@ return;
 
         selectedTimestamp?.annotations.forEach((annotation) => {
             if (annotation.type === 'strategy') {
-return;
-}
+                return;
+            }
 
             drawPayload(
                 context,
@@ -753,8 +824,8 @@ return;
         const parent = canvas?.parentElement;
 
         if (!canvas || !parent) {
-return;
-}
+            return;
+        }
 
         const rect = parent.getBoundingClientRect();
         canvas.width = Math.max(1, Math.floor(rect.width));
@@ -763,15 +834,15 @@ return;
         const context = canvas.getContext('2d');
 
         if (!context) {
-return;
-}
+            return;
+        }
 
         context.clearRect(0, 0, canvas.width, canvas.height);
 
         remoteStrokesRef.current.forEach((rs) => {
             if (rs.points.length < 2) {
-return;
-}
+                return;
+            }
 
             context.strokeStyle = rs.color;
             context.fillStyle = rs.color;
@@ -784,7 +855,7 @@ return;
 
                 if (rs.tool === 'laser') {
                     context.strokeStyle = rs.color;
-}
+                }
 
                 drawStroke(context, canvas, rs.points);
                 context.restore();
@@ -792,7 +863,11 @@ return;
                 drawPayload(
                     context,
                     canvas,
-                    { arrowStrokes: [rs.points], width: rs.width, color: rs.color },
+                    {
+                        arrowStrokes: [rs.points],
+                        width: rs.width,
+                        color: rs.color,
+                    },
                     rs.color,
                 );
             }
@@ -888,9 +963,16 @@ return;
                                     method: 'PATCH',
                                     headers: {
                                         'Content-Type': 'application/json',
-                                        'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '',
+                                        'X-CSRF-TOKEN':
+                                            (
+                                                document.querySelector(
+                                                    'meta[name="csrf-token"]',
+                                                ) as HTMLMetaElement
+                                            )?.content ?? '',
                                     },
-                                    body: JSON.stringify({ duration_seconds: dur }),
+                                    body: JSON.stringify({
+                                        duration_seconds: dur,
+                                    }),
                                 });
                             }
                         },
@@ -986,12 +1068,12 @@ return;
             const bId = Number(b.data?.mapId ?? 0);
 
             if (aId === 11) {
-return -1;
-}
+                return -1;
+            }
 
             if (bId === 11) {
-return 1;
-}
+                return 1;
+            }
 
             return a.name.localeCompare(b.name);
         });
@@ -1002,17 +1084,24 @@ return 1;
             maps,
         };
     }, [loLAssets]);
+    const strategyMapImageUrl =
+        sortedAssets.maps[0]?.image_url ?? defaultStrategyMapImageUrl;
 
     function broadcastPlayback(time: number, playing: boolean) {
         if (!isLive || !isCoach || receivingSyncRef.current) {
-return;
-}
+            return;
+        }
 
         void fetch(`/vods/${vod.id}/live/playback`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '',
+                'X-CSRF-TOKEN':
+                    (
+                        document.querySelector(
+                            'meta[name="csrf-token"]',
+                        ) as HTMLMetaElement
+                    )?.content ?? '',
             },
             body: JSON.stringify({ current_time: time, is_playing: playing }),
         });
@@ -1130,6 +1219,11 @@ return;
         );
     }
 
+    function selectDrawColor(color: string) {
+        drawColorRef.current = color;
+        setDrawColor(color);
+    }
+
     function normalizedPoint(event: PointerEvent<HTMLCanvasElement>) {
         const rect = event.currentTarget.getBoundingClientRect();
 
@@ -1152,6 +1246,7 @@ return;
 
         event.currentTarget.setPointerCapture(event.pointerId);
         const point = normalizedPoint(event);
+        const selectedDrawColor = drawColorRef.current;
 
         if (tool === 'draw') {
             setActiveStroke([point]);
@@ -1162,7 +1257,7 @@ return;
                     strokeId: activeStrokeIdRef.current,
                     tool: 'draw',
                     point,
-                    color: drawColor,
+                    color: selectedDrawColor,
                     width: lineWidth,
                 });
             }
@@ -1177,32 +1272,35 @@ return;
                     strokeId: activeStrokeIdRef.current,
                     tool: 'arrow',
                     point,
-                    color: drawColor,
+                    color: selectedDrawColor,
                     width: lineWidth,
                 });
             }
         }
 
         if (tool === 'laser') {
+            const strokeId = Date.now();
+            activeLaserStrokeIdRef.current = strokeId;
+            activeStrokeIdRef.current = strokeId;
+
             setLaserStrokes((strokes) => [
                 ...strokes,
                 {
-                    id: Date.now(),
+                    id: strokeId,
                     points: [point],
                     releasedAt: null,
                     width: lineWidth,
                     fadeDurationMs: laserFadeDurations[laserFadePreset],
-                    color: drawColor,
+                    color: selectedDrawColor,
                 },
             ]);
 
             if (isLive && isCoach && channelRef.current) {
-                activeStrokeIdRef.current = Date.now();
                 channelRef.current.whisper('drawing.start', {
                     strokeId: activeStrokeIdRef.current,
                     tool: 'laser',
                     point,
-                    color: drawColor,
+                    color: selectedDrawColor,
                     width: lineWidth,
                 });
             }
@@ -1211,8 +1309,8 @@ return;
 
     function pointerMove(event: PointerEvent<HTMLCanvasElement>) {
         if (readOnly) {
-return;
-}
+            return;
+        }
 
         const point = normalizedPoint(event);
 
@@ -1224,10 +1322,12 @@ return;
             setActiveArrowStroke([...activeArrowStroke, point]);
         }
 
-        if (tool === 'laser') {
+        if (activeLaserStrokeIdRef.current !== null) {
+            const strokeId = activeLaserStrokeIdRef.current;
+
             setLaserStrokes((strokes) =>
-                strokes.map((stroke, index) =>
-                    index === strokes.length - 1 && stroke.releasedAt === null
+                strokes.map((stroke) =>
+                    stroke.id === strokeId && stroke.releasedAt === null
                         ? { ...stroke, points: [...stroke.points, point] }
                         : stroke,
                 ),
@@ -1247,7 +1347,7 @@ return;
             const isDrawing =
                 (tool === 'draw' && activeStroke) ||
                 (tool === 'arrow' && activeArrowStroke) ||
-                tool === 'laser';
+                activeLaserStrokeIdRef.current !== null;
 
             if (isDrawing && now - lastDrawBroadcastRef.current > 50) {
                 lastDrawBroadcastRef.current = now;
@@ -1261,8 +1361,8 @@ return;
 
     function pointerUp() {
         if (readOnly) {
-return;
-}
+            return;
+        }
 
         if (activeStroke && activeStroke.length > 1) {
             setDraftStrokes((strokes) => [...strokes, activeStroke]);
@@ -1272,15 +1372,18 @@ return;
             setDraftArrowStrokes((arrows) => [...arrows, activeArrowStroke]);
         }
 
-        if (tool === 'laser') {
+        if (activeLaserStrokeIdRef.current !== null) {
             const releasedAt = performance.now();
+            const strokeId = activeLaserStrokeIdRef.current;
+
             setLaserStrokes((strokes) =>
-                strokes.map((stroke, index) =>
-                    index === strokes.length - 1 && stroke.releasedAt === null
+                strokes.map((stroke) =>
+                    stroke.id === strokeId && stroke.releasedAt === null
                         ? { ...stroke, releasedAt }
                         : stroke,
                 ),
             );
+            activeLaserStrokeIdRef.current = null;
         }
 
         if (isLive && isCoach && channelRef.current) {
@@ -1305,7 +1408,12 @@ return;
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '',
+                'X-CSRF-TOKEN':
+                    (
+                        document.querySelector(
+                            'meta[name="csrf-token"]',
+                        ) as HTMLMetaElement
+                    )?.content ?? '',
             },
         }).then(() => {
             setIsLive(true);
@@ -1319,7 +1427,12 @@ return;
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '',
+                'X-CSRF-TOKEN':
+                    (
+                        document.querySelector(
+                            'meta[name="csrf-token"]',
+                        ) as HTMLMetaElement
+                    )?.content ?? '',
             },
         }).then(() => {
             setIsLive(false);
@@ -1341,8 +1454,8 @@ return;
         const msg = chatInput.trim();
 
         if (!msg) {
-return;
-}
+            return;
+        }
 
         // Optimistically add own message
         setChatMessages((prev) => [
@@ -1361,7 +1474,12 @@ return;
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '',
+                'X-CSRF-TOKEN':
+                    (
+                        document.querySelector(
+                            'meta[name="csrf-token"]',
+                        ) as HTMLMetaElement
+                    )?.content ?? '',
             },
             body: JSON.stringify({ message: msg }),
         });
@@ -1371,7 +1489,7 @@ return;
         { id: 'select', icon: <MousePointer2 className="size-[18px]" /> },
         { id: 'draw', icon: <Pencil className="size-[18px]" /> },
         { id: 'arrow', icon: <ArrowUpRight className="size-[18px]" /> },
-        { id: 'laser', icon: <Timer className="size-[18px]" /> },
+        { id: 'laser', icon: <LaserPointerIcon className="size-[18px]" /> },
     ];
 
     return (
@@ -1398,7 +1516,13 @@ return;
                         </span>
                     </Link>
                     <div className="ml-1.5 flex items-center gap-2 text-[13px] text-[#6f6a80]">
-                        <Link href="/vods" className="hover:text-[#f4f1f7] transition-colors">Library</Link> <ChevronRight className="size-3.5" />
+                        <Link
+                            href="/vods"
+                            className="transition-colors hover:text-[#f4f1f7]"
+                        >
+                            Library
+                        </Link>{' '}
+                        <ChevronRight className="size-3.5" />
                         <span className="font-medium text-[#f4f1f7]">
                             {vod.title}
                         </span>
@@ -1414,27 +1538,25 @@ return;
                         {/* Presence avatars */}
                         <div className="flex -space-x-2">
                             {presenceMembers.length > 0 ? (
-                                presenceMembers
-                                    .slice(0, 4)
-                                    .map((m, i) => (
-                                        <span
-                                            key={m.id}
-                                            title={m.name}
-                                            className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white"
-                                            style={{
-                                                background:
-                                                    i === 1
-                                                        ? 'linear-gradient(150deg, #9bd9ff, #3bb6f7)'
-                                                        : i === 2
-                                                          ? 'linear-gradient(150deg, #ffe0a3, #ffb13d)'
-                                                          : i === 3
-                                                            ? 'linear-gradient(150deg, #9bf0db, #2fd6a6)'
-                                                            : undefined,
-                                            }}
-                                        >
-                                            {m.name[0]}
-                                        </span>
-                                    ))
+                                presenceMembers.slice(0, 4).map((m, i) => (
+                                    <span
+                                        key={m.id}
+                                        title={m.name}
+                                        className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white"
+                                        style={{
+                                            background:
+                                                i === 1
+                                                    ? 'linear-gradient(150deg, #9bd9ff, #3bb6f7)'
+                                                    : i === 2
+                                                      ? 'linear-gradient(150deg, #ffe0a3, #ffb13d)'
+                                                      : i === 3
+                                                        ? 'linear-gradient(150deg, #9bf0db, #2fd6a6)'
+                                                        : undefined,
+                                        }}
+                                    >
+                                        {m.name[0]}
+                                    </span>
+                                ))
                             ) : reviewMembers.length > 0 ? (
                                 reviewMembers
                                     .slice(0, 4)
@@ -1466,16 +1588,19 @@ return;
                                     {(vod.player?.name ?? 'U')[0]}
                                 </span>
                             )}
-                            {(presenceMembers.length || reviewMembers.length) > 4 && (
+                            {(presenceMembers.length || reviewMembers.length) >
+                                4 && (
                                 <span className="grid size-[30px] place-items-center rounded-full border-2 border-[#0c0b0f] bg-[#221e2c] text-[11px] font-semibold text-[#a8a2b6]">
-                                    +{(presenceMembers.length || reviewMembers.length) - 4}
+                                    +
+                                    {(presenceMembers.length ||
+                                        reviewMembers.length) - 4}
                                 </span>
                             )}
                         </div>
 
                         {/* Coach: Go Live / End Live */}
-                        {isCoach && (
-                            isLive ? (
+                        {isCoach &&
+                            (isLive ? (
                                 <button
                                     type="button"
                                     onClick={endLive}
@@ -1495,8 +1620,7 @@ return;
                                     <Radio className="size-4" />
                                     Go Live
                                 </button>
-                            )
-                        )}
+                            ))}
 
                         {/* Chat toggle (live only) */}
                         {isLive && (
@@ -1514,7 +1638,9 @@ return;
                                 Chat
                                 {chatMessages.length > 0 && !showChat && (
                                     <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-[#fb2c4d] text-[9px] font-bold text-white">
-                                        {chatMessages.length > 9 ? '9+' : chatMessages.length}
+                                        {chatMessages.length > 9
+                                            ? '9+'
+                                            : chatMessages.length}
                                     </span>
                                 )}
                             </button>
@@ -1583,7 +1709,8 @@ return;
                     <div className="relative z-10 mx-7 mb-2 flex items-center gap-3 rounded-xl border border-[rgba(251,44,77,0.32)] bg-[rgba(251,44,77,0.10)] px-4 py-3">
                         <span className="size-2 animate-pulse rounded-full bg-[#fb2c4d]" />
                         <span className="text-[13px] font-medium text-[#fb2c4d]">
-                            Live review in progress — your coach is controlling playback
+                            Live review in progress — your coach is controlling
+                            playback
                         </span>
                     </div>
                 )}
@@ -1631,111 +1758,139 @@ return;
 
                     {/* Video + sidebar grid — both start at the same top edge */}
                     <div className="mt-5 grid grid-cols-[minmax(0,1fr)_400px] gap-6">
-                    {/* Left: video area */}
-                    <div className="flex min-w-0 flex-col">
-                        {/* Video screen */}
-                        <div
-                            ref={reviewSurfaceRef}
-                            className="fullscreen:flex fullscreen:h-screen fullscreen:w-screen fullscreen:flex-col fullscreen:rounded-none fullscreen:border-0 fullscreen:bg-black relative overflow-hidden rounded-[22px] border border-white/[0.08]"
-                            style={{
-                                boxShadow:
-                                    '0 0 0 1px rgba(251,44,77,.10), 0 30px 80px -20px rgba(251,44,77,.32), 0 20px 50px rgba(0,0,0,.6)',
-                            }}
-                        >
-                            <div className={cn("group flex w-full items-center justify-center overflow-hidden bg-black", isFullscreen ? "absolute inset-0" : "relative aspect-video")}>
-                                {vod.media_url && vod.status === 'ready' ? (
-                                    <>
-                                        <video
-                                            ref={videoRef}
-                                            src={vod.media_url}
-                                            className="max-h-full max-w-full"
-                                            onTimeUpdate={(event) =>
-                                                setCurrentTime(
-                                                    event.currentTarget
-                                                        .currentTime,
-                                                )
-                                            }
-                                        />
-                                        {/* Remote drawing canvas (students see coach's live drawing) */}
-                                        {!isCoach && (
-                                            <canvas
-                                                ref={remoteCanvasRef}
-                                                className="pointer-events-none absolute inset-0 z-[9] size-full"
+                        {/* Left: video area */}
+                        <div className="flex min-w-0 flex-col">
+                            {/* Video screen */}
+                            <div
+                                ref={reviewSurfaceRef}
+                                className="fullscreen:flex fullscreen:h-screen fullscreen:w-screen fullscreen:flex-col fullscreen:rounded-none fullscreen:border-0 fullscreen:bg-black relative overflow-hidden rounded-[22px] border border-white/[0.08]"
+                                style={{
+                                    boxShadow:
+                                        '0 0 0 1px rgba(251,44,77,.10), 0 30px 80px -20px rgba(251,44,77,.32), 0 20px 50px rgba(0,0,0,.6)',
+                                }}
+                            >
+                                <div
+                                    className={cn(
+                                        'group flex w-full items-center justify-center overflow-hidden bg-black',
+                                        isFullscreen
+                                            ? 'absolute inset-0'
+                                            : 'relative aspect-video',
+                                    )}
+                                >
+                                    {vod.media_url && vod.status === 'ready' ? (
+                                        <>
+                                            <video
+                                                ref={videoRef}
+                                                src={vod.media_url}
+                                                className="max-h-full max-w-full"
+                                                onTimeUpdate={(event) =>
+                                                    setCurrentTime(
+                                                        event.currentTarget
+                                                            .currentTime,
+                                                    )
+                                                }
                                             />
-                                        )}
-                                        <canvas
-                                            ref={canvasRef}
-                                            className={cn(
-                                                'absolute inset-0 z-10 size-full',
-                                                tool === 'select'
-                                                    ? 'pointer-events-none'
-                                                    : 'cursor-crosshair',
+                                            {/* Remote drawing canvas (students see coach's live drawing) */}
+                                            {!isCoach && (
+                                                <canvas
+                                                    ref={remoteCanvasRef}
+                                                    className="pointer-events-none absolute inset-0 z-[9] size-full"
+                                                />
                                             )}
-                                            onPointerDown={pointerDown}
-                                            onPointerMove={pointerMove}
-                                            onPointerUp={pointerUp}
-                                            onPointerCancel={pointerUp}
-                                            onPointerLeave={pointerLeaveCanvas}
-                                        />
-                                    </>
-                                ) : vod.embed_url ? (
-                                    <>
+                                            <canvas
+                                                ref={canvasRef}
+                                                className={cn(
+                                                    'absolute inset-0 z-10 size-full',
+                                                    tool === 'select'
+                                                        ? 'pointer-events-none'
+                                                        : 'cursor-crosshair',
+                                                )}
+                                                onPointerDown={pointerDown}
+                                                onPointerMove={pointerMove}
+                                                onPointerUp={pointerUp}
+                                                onPointerCancel={pointerUp}
+                                                onPointerLeave={
+                                                    pointerLeaveCanvas
+                                                }
+                                            />
+                                        </>
+                                    ) : vod.embed_url ? (
+                                        <>
+                                            <div
+                                                ref={youtubeMountRef}
+                                                className="h-full w-full [&_iframe]:h-full [&_iframe]:w-full"
+                                            />
+                                            {!isCoach && (
+                                                <canvas
+                                                    ref={remoteCanvasRef}
+                                                    className="pointer-events-none absolute inset-0 z-[9] size-full"
+                                                />
+                                            )}
+                                            <canvas
+                                                ref={canvasRef}
+                                                className={cn(
+                                                    'absolute inset-0 z-10 size-full',
+                                                    tool === 'select'
+                                                        ? 'pointer-events-none'
+                                                        : 'cursor-crosshair',
+                                                )}
+                                                onPointerDown={pointerDown}
+                                                onPointerMove={pointerMove}
+                                                onPointerUp={pointerUp}
+                                                onPointerCancel={pointerUp}
+                                                onPointerLeave={
+                                                    pointerLeaveCanvas
+                                                }
+                                            />
+                                        </>
+                                    ) : (
+                                        <div className="text-center text-sm text-[#a8a2b6]">
+                                            This VOD is {vod.status}. Downloaded
+                                            media will appear here when import
+                                            finishes.
+                                        </div>
+                                    )}
+
+                                    {/* Remote cursor overlay (students only) */}
+                                    {!isCoach && remoteCursor && (
                                         <div
-                                            ref={youtubeMountRef}
-                                            className="h-full w-full [&_iframe]:h-full [&_iframe]:w-full"
-                                        />
-                                        {!isCoach && (
-                                            <canvas
-                                                ref={remoteCanvasRef}
-                                                className="pointer-events-none absolute inset-0 z-[9] size-full"
-                                            />
-                                        )}
-                                        <canvas
-                                            ref={canvasRef}
+                                            className="pointer-events-none absolute z-20 flex items-center gap-1"
+                                            style={{
+                                                left: `${remoteCursor.x * 100}%`,
+                                                top: `${remoteCursor.y * 100}%`,
+                                                transform:
+                                                    'translate(-2px, -2px)',
+                                            }}
+                                        >
+                                            <svg
+                                                width="16"
+                                                height="16"
+                                                viewBox="0 0 16 16"
+                                                fill="none"
+                                            >
+                                                <path
+                                                    d="M2 2L7 14L9.5 9.5L14 7L2 2Z"
+                                                    fill="#fb2c4d"
+                                                    stroke="#fff"
+                                                    strokeWidth="1"
+                                                />
+                                            </svg>
+                                            <span className="rounded bg-[#fb2c4d] px-1.5 py-0.5 text-[10px] font-semibold text-white shadow">
+                                                Coach
+                                            </span>
+                                        </div>
+                                    )}
+
+                                    {/* Floating tool pill */}
+                                    {!readOnly && hasVisualReviewSurface && (
+                                        <div
                                             className={cn(
-                                                'absolute inset-0 z-10 size-full',
-                                                tool === 'select'
-                                                    ? 'pointer-events-none'
-                                                    : 'cursor-crosshair',
+                                                'absolute left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-white/[0.12] bg-[rgba(18,14,20,.74)] px-1.5 py-1.5 shadow-[0_18px_50px_rgba(0,0,0,.5)] backdrop-blur-md',
+                                                isFullscreen
+                                                    ? 'bottom-28'
+                                                    : 'bottom-4',
                                             )}
-                                            onPointerDown={pointerDown}
-                                            onPointerMove={pointerMove}
-                                            onPointerUp={pointerUp}
-                                            onPointerCancel={pointerUp}
-                                            onPointerLeave={pointerLeaveCanvas}
-                                        />
-                                    </>
-                                ) : (
-                                    <div className="text-center text-sm text-[#a8a2b6]">
-                                        This VOD is {vod.status}. Downloaded
-                                        media will appear here when import
-                                        finishes.
-                                    </div>
-                                )}
-
-                                {/* Remote cursor overlay (students only) */}
-                                {!isCoach && remoteCursor && (
-                                    <div
-                                        className="pointer-events-none absolute z-20 flex items-center gap-1"
-                                        style={{
-                                            left: `${remoteCursor.x * 100}%`,
-                                            top: `${remoteCursor.y * 100}%`,
-                                            transform: 'translate(-2px, -2px)',
-                                        }}
-                                    >
-                                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                                            <path d="M2 2L7 14L9.5 9.5L14 7L2 2Z" fill="#fb2c4d" stroke="#fff" strokeWidth="1" />
-                                        </svg>
-                                        <span className="rounded bg-[#fb2c4d] px-1.5 py-0.5 text-[10px] font-semibold text-white shadow">
-                                            Coach
-                                        </span>
-                                    </div>
-                                )}
-
-                                {/* Floating tool pill */}
-                                {!readOnly &&
-                                    hasVisualReviewSurface && (
-                                        <div className={cn("absolute left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-white/[0.12] bg-[rgba(18,14,20,.74)] px-1.5 py-1.5 shadow-[0_18px_50px_rgba(0,0,0,.5)] backdrop-blur-md", isFullscreen ? "bottom-28" : "bottom-4")}>
+                                        >
                                             {toolButtons.map((t) => (
                                                 <button
                                                     key={t.id}
@@ -1759,7 +1914,7 @@ return;
                                                     key={c}
                                                     type="button"
                                                     onClick={() =>
-                                                        setDrawColor(c)
+                                                        selectDrawColor(c)
                                                     }
                                                     className="size-[17px] rounded-[5px] border border-white/[0.18]"
                                                     style={{
@@ -1781,10 +1936,19 @@ return;
                                                     setActiveArrowStroke(null);
                                                     setLaserStrokes([]);
 
-                                                    if (isLive && isCoach && channelRef.current) {
-                                                        channelRef.current.whisper('drawing.clear', {});
+                                                    if (
+                                                        isLive &&
+                                                        isCoach &&
+                                                        channelRef.current
+                                                    ) {
+                                                        channelRef.current.whisper(
+                                                            'drawing.clear',
+                                                            {},
+                                                        );
                                                         remoteStrokesRef.current.clear();
-                                                        setRemoteVersion((v) => v + 1);
+                                                        setRemoteVersion(
+                                                            (v) => v + 1,
+                                                        );
                                                     }
                                                 }}
                                                 className="grid size-9 place-items-center rounded-[10px] text-white/70 hover:bg-white/[0.08] hover:text-white"
@@ -1794,190 +1958,198 @@ return;
                                         </div>
                                     )}
 
-                                {/* Fullscreen side toolbar */}
-                                {!readOnly &&
-                                    isFullscreen &&
-                                    hasVisualReviewSurface && (
-                                        <div className="absolute top-4 left-4 z-20 flex max-h-[calc(100vh-120px)] flex-col overflow-y-auto rounded-xl border border-white/[0.08] bg-[rgba(12,8,12,.75)] shadow-lg backdrop-blur-md">
-                                            {lineWidths.map((w) => (
-                                                <button
-                                                    key={w}
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setLineWidth(w)
-                                                    }
-                                                    className={cn(
-                                                        'flex size-10 items-center justify-center text-xs text-white/70 hover:bg-white/[0.08]',
-                                                        lineWidth === w &&
-                                                            'bg-[#fb2c4d] text-white hover:bg-[#fb2c4d]',
-                                                    )}
-                                                >
-                                                    {w}
-                                                </button>
-                                            ))}
-                                            <div className="h-px bg-white/[0.08]" />
-                                            {(
-                                                [
-                                                    'short',
-                                                    'medium',
-                                                    'long',
-                                                ] as LaserFadePreset[]
-                                            ).map((preset) => (
-                                                <button
-                                                    key={preset}
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setLaserFadePreset(
-                                                            preset,
-                                                        )
-                                                    }
-                                                    className={cn(
-                                                        'flex h-9 w-10 items-center justify-center text-[10px] text-white/70 uppercase hover:bg-white/[0.08]',
-                                                        laserFadePreset ===
-                                                            preset &&
-                                                            'bg-[#fb2c4d] text-white hover:bg-[#fb2c4d]',
-                                                    )}
-                                                >
-                                                    {preset[0]}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    )}
+                                    {/* Fullscreen side toolbar */}
+                                    {!readOnly &&
+                                        isFullscreen &&
+                                        hasVisualReviewSurface && (
+                                            <div className="absolute top-4 left-4 z-20 flex max-h-[calc(100vh-120px)] flex-col overflow-y-auto rounded-xl border border-white/[0.08] bg-[rgba(12,8,12,.75)] shadow-lg backdrop-blur-md">
+                                                {lineWidths.map((w) => (
+                                                    <button
+                                                        key={w}
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setLineWidth(w)
+                                                        }
+                                                        className={cn(
+                                                            'flex size-10 items-center justify-center text-xs text-white/70 hover:bg-white/[0.08]',
+                                                            lineWidth === w &&
+                                                                'bg-[#fb2c4d] text-white hover:bg-[#fb2c4d]',
+                                                        )}
+                                                    >
+                                                        {w}
+                                                    </button>
+                                                ))}
+                                                <div className="h-px bg-white/[0.08]" />
+                                                {(
+                                                    [
+                                                        'short',
+                                                        'medium',
+                                                        'long',
+                                                    ] as LaserFadePreset[]
+                                                ).map((preset) => (
+                                                    <button
+                                                        key={preset}
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setLaserFadePreset(
+                                                                preset,
+                                                            )
+                                                        }
+                                                        className={cn(
+                                                            'flex h-9 w-10 items-center justify-center text-[10px] text-white/70 uppercase hover:bg-white/[0.08]',
+                                                            laserFadePreset ===
+                                                                preset &&
+                                                                'bg-[#fb2c4d] text-white hover:bg-[#fb2c4d]',
+                                                        )}
+                                                    >
+                                                        {preset[0]}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
 
-                                {/* Timecode overlay */}
-                                {hasVisualReviewSurface && (
-                                    <span className="absolute top-4 left-4 z-10 rounded-full border border-white/[0.08] bg-[rgba(12,8,12,.55)] px-2.5 py-1 font-mono text-[11px] tracking-wide text-white backdrop-blur-md">
-                                        {formatTime(currentTime)}
-                                    </span>
-                                )}
-                            </div>
-
-                            {/* Player controls bar */}
-                            {hasVisualReviewSurface && (
-                                <div className={cn("bg-[#0c0b0f] px-4", isFullscreen ? "absolute inset-x-0 bottom-0 z-10 border-0 bg-gradient-to-t from-[rgba(8,6,10,0.88)] pt-10 pb-4" : "border-t border-white/[0.08] py-3")}>
-                                    {/* Scrubber */}
-                                    <div
-                                        className="relative mb-2.5 flex h-3.5 cursor-pointer items-center"
-                                        onClick={(e) => {
-                                            const rect =
-                                                e.currentTarget.getBoundingClientRect();
-                                            const x = e.clientX - rect.left;
-                                            const pct = Math.max(
-                                                0,
-                                                Math.min(1, x / rect.width),
-                                            );
-                                            seek(pct * duration);
-                                        }}
-                                    >
-                                        <div className="absolute inset-x-0 h-1 rounded-full bg-white/[0.16]" />
-                                        <div
-                                            className="pointer-events-none absolute h-1 rounded-full"
-                                            style={{
-                                                width: `${duration > 0 ? (currentTime / duration) * 100 : 0}%`,
-                                                background:
-                                                    'linear-gradient(90deg, #e11d48, #fb2c4d)',
-                                            }}
-                                        />
-                                        {timestamps.map((ts) => (
-                                            <button
-                                                key={ts.id}
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    setSelectedTimestampId(
-                                                        ts.id,
-                                                    );
-                                                    seek(ts.time_seconds);
-                                                }}
-                                                className="absolute top-1/2 size-[9px] -translate-y-1/2 rounded-full border-2 border-[rgba(10,8,12,.6)]"
-                                                style={{
-                                                    left: `${duration > 0 ? (ts.time_seconds / duration) * 100 : 0}%`,
-                                                    transform:
-                                                        'translate(-50%, -50%)',
-                                                    background: categoryDot(
-                                                        ts.tags,
-                                                    ),
-                                                }}
-                                                title={ts.label}
-                                            />
-                                        ))}
-                                        <div
-                                            className="pointer-events-none absolute size-[13px] -translate-x-1/2 rounded-full bg-white"
-                                            style={{
-                                                left: `${duration > 0 ? (currentTime / duration) * 100 : 0}%`,
-                                                boxShadow:
-                                                    '0 0 0 4px rgba(251,44,77,.4)',
-                                            }}
-                                        />
-                                    </div>
-
-                                    <div className="flex items-center gap-3.5">
-                                        <button
-                                            type="button"
-                                            onClick={() => skipBy(-10)}
-                                            className="grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10"
-                                        >
-                                            <SkipBack className="size-4" />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={togglePlayback}
-                                            className="grid size-[34px] place-items-center rounded-[10px] bg-white text-[#0a0810]"
-                                        >
-                                            {isPlaying ? (
-                                                <Pause className="size-4" />
-                                            ) : (
-                                                <Play className="size-4" />
-                                            )}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => skipBy(10)}
-                                            className="grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10"
-                                        >
-                                            <SkipForward className="size-4" />
-                                        </button>
-                                        <span className="font-mono text-[13px] text-white">
-                                            {formatTime(currentTime)}{' '}
-                                            <span className="text-white/50">
-                                                / {formatTime(duration)}
-                                            </span>
+                                    {/* Timecode overlay */}
+                                    {hasVisualReviewSurface && (
+                                        <span className="absolute top-4 left-4 z-10 rounded-full border border-white/[0.08] bg-[rgba(12,8,12,.55)] px-2.5 py-1 font-mono text-[11px] tracking-wide text-white backdrop-blur-md">
+                                            {formatTime(currentTime)}
                                         </span>
-                                        <div className="ml-auto flex items-center gap-1">
+                                    )}
+                                </div>
+
+                                {/* Player controls bar */}
+                                {hasVisualReviewSurface && (
+                                    <div
+                                        className={cn(
+                                            'bg-[#0c0b0f] px-4',
+                                            isFullscreen
+                                                ? 'absolute inset-x-0 bottom-0 z-10 border-0 bg-gradient-to-t from-[rgba(8,6,10,0.88)] pt-10 pb-4'
+                                                : 'border-t border-white/[0.08] py-3',
+                                        )}
+                                    >
+                                        {/* Scrubber */}
+                                        <div
+                                            className="relative mb-2.5 flex h-3.5 cursor-pointer items-center"
+                                            onClick={(e) => {
+                                                const rect =
+                                                    e.currentTarget.getBoundingClientRect();
+                                                const x = e.clientX - rect.left;
+                                                const pct = Math.max(
+                                                    0,
+                                                    Math.min(1, x / rect.width),
+                                                );
+                                                seek(pct * duration);
+                                            }}
+                                        >
+                                            <div className="absolute inset-x-0 h-1 rounded-full bg-white/[0.16]" />
+                                            <div
+                                                className="pointer-events-none absolute h-1 rounded-full"
+                                                style={{
+                                                    width: `${duration > 0 ? (currentTime / duration) * 100 : 0}%`,
+                                                    background:
+                                                        'linear-gradient(90deg, #e11d48, #fb2c4d)',
+                                                }}
+                                            />
+                                            {timestamps.map((ts) => (
+                                                <button
+                                                    key={ts.id}
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setSelectedTimestampId(
+                                                            ts.id,
+                                                        );
+                                                        seek(ts.time_seconds);
+                                                    }}
+                                                    className="absolute top-1/2 size-[9px] -translate-y-1/2 rounded-full border-2 border-[rgba(10,8,12,.6)]"
+                                                    style={{
+                                                        left: `${duration > 0 ? (ts.time_seconds / duration) * 100 : 0}%`,
+                                                        transform:
+                                                            'translate(-50%, -50%)',
+                                                        background: categoryDot(
+                                                            ts.tags,
+                                                        ),
+                                                    }}
+                                                    title={ts.label}
+                                                />
+                                            ))}
+                                            <div
+                                                className="pointer-events-none absolute size-[13px] -translate-x-1/2 rounded-full bg-white"
+                                                style={{
+                                                    left: `${duration > 0 ? (currentTime / duration) * 100 : 0}%`,
+                                                    boxShadow:
+                                                        '0 0 0 4px rgba(251,44,77,.4)',
+                                                }}
+                                            />
+                                        </div>
+
+                                        <div className="flex items-center gap-3.5">
                                             <button
                                                 type="button"
-                                                onClick={() =>
-                                                    setIsMuted((m) => !m)
-                                                }
+                                                onClick={() => skipBy(-10)}
                                                 className="grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10"
                                             >
-                                                {isMuted || volume === 0 ? (
-                                                    <VolumeX className="size-4" />
+                                                <SkipBack className="size-4" />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={togglePlayback}
+                                                className="grid size-[34px] place-items-center rounded-[10px] bg-white text-[#0a0810]"
+                                            >
+                                                {isPlaying ? (
+                                                    <Pause className="size-4" />
                                                 ) : (
-                                                    <Volume2 className="size-4" />
+                                                    <Play className="size-4" />
                                                 )}
                                             </button>
-                                            <input
-                                                type="range"
-                                                min={0}
-                                                max={1}
-                                                step={0.01}
-                                                value={isMuted ? 0 : volume}
-                                                onChange={(e) => {
-                                                    const v = Number(
-                                                        e.target.value,
-                                                    );
-                                                    setVolume(v);
+                                            <button
+                                                type="button"
+                                                onClick={() => skipBy(10)}
+                                                className="grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10"
+                                            >
+                                                <SkipForward className="size-4" />
+                                            </button>
+                                            <span className="font-mono text-[13px] text-white">
+                                                {formatTime(currentTime)}{' '}
+                                                <span className="text-white/50">
+                                                    / {formatTime(duration)}
+                                                </span>
+                                            </span>
+                                            <div className="ml-auto flex items-center gap-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setIsMuted((m) => !m)
+                                                    }
+                                                    className="grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10"
+                                                >
+                                                    {isMuted || volume === 0 ? (
+                                                        <VolumeX className="size-4" />
+                                                    ) : (
+                                                        <Volume2 className="size-4" />
+                                                    )}
+                                                </button>
+                                                <input
+                                                    type="range"
+                                                    min={0}
+                                                    max={1}
+                                                    step={0.01}
+                                                    value={isMuted ? 0 : volume}
+                                                    onChange={(e) => {
+                                                        const v = Number(
+                                                            e.target.value,
+                                                        );
+                                                        setVolume(v);
 
-                                                    if (v > 0 && isMuted) {
-setIsMuted(false);
-}
-                                                }}
-                                                className="w-20 cursor-pointer accent-[#fb2c4d]"
-                                                aria-label="Volume"
-                                            />
-                                            {([0.5, 1, 1.5, 2] as const).map(
-                                                (r) => (
+                                                        if (v > 0 && isMuted) {
+                                                            setIsMuted(false);
+                                                        }
+                                                    }}
+                                                    className="w-20 cursor-pointer accent-[#fb2c4d]"
+                                                    aria-label="Volume"
+                                                />
+                                                {(
+                                                    [0.5, 1, 1.5, 2] as const
+                                                ).map((r) => (
                                                     <button
                                                         key={r}
                                                         type="button"
@@ -1993,11 +2165,8 @@ setIsMuted(false);
                                                     >
                                                         {r}×
                                                     </button>
-                                                ),
-                                            )}
-                                            {!readOnly &&
-                                                sortedAssets.maps.length >
-                                                    0 && (
+                                                ))}
+                                                {!readOnly && (
                                                     <button
                                                         type="button"
                                                         onClick={() =>
@@ -2010,134 +2179,142 @@ setIsMuted(false);
                                                         <MapIcon className="size-4" />
                                                     </button>
                                                 )}
-                                            <button
-                                                type="button"
-                                                onClick={toggleFullscreen}
-                                                className="grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10"
-                                            >
-                                                <Expand className="size-4" />
-                                            </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={toggleFullscreen}
+                                                    className="grid size-[34px] place-items-center rounded-[10px] text-white hover:bg-white/10"
+                                                >
+                                                    <Expand className="size-4" />
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
-                            )}
-                        </div>
+                                )}
+                            </div>
 
-                        {/* Inline toolbar */}
-                        {!isFullscreen && (
-                            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-white/[0.08] bg-[#15131b] p-3">
-                                {toolButtons.map((t) => (
-                                    <button
-                                        key={t.id}
-                                        type="button"
-                                        onClick={() => setTool(t.id)}
-                                        disabled={!hasVisualReviewSurface}
-                                        className={cn(
-                                            'inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] font-medium transition-colors',
-                                            tool === t.id
-                                                ? 'border-transparent bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white'
-                                                : 'border-white/[0.08] text-[#a8a2b6] hover:text-[#f4f1f7]',
-                                            !hasVisualReviewSurface &&
-                                                'cursor-not-allowed opacity-50',
-                                        )}
-                                    >
-                                        {t.icon}
-                                        {t.id.charAt(0).toUpperCase() +
-                                            t.id.slice(1)}
-                                    </button>
-                                ))}
-                                <div className="flex gap-1">
-                                    {colors.map((c) => (
+                            {/* Inline toolbar */}
+                            {!isFullscreen && (
+                                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-white/[0.08] bg-[#15131b] p-3">
+                                    {toolButtons.map((t) => (
                                         <button
-                                            key={c}
+                                            key={t.id}
                                             type="button"
-                                            onClick={() => setDrawColor(c)}
+                                            onClick={() => setTool(t.id)}
+                                            disabled={!hasVisualReviewSurface}
                                             className={cn(
-                                                'size-7 rounded-md border border-white/[0.08]',
-                                                drawColor === c &&
-                                                    'ring-2 ring-[#fb2c4d]',
-                                            )}
-                                            style={{ background: c }}
-                                        />
-                                    ))}
-                                </div>
-                                <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] px-1 py-1">
-                                    {lineWidths.map((w) => (
-                                        <button
-                                            key={w}
-                                            type="button"
-                                            onClick={() => setLineWidth(w)}
-                                            className={cn(
-                                                'flex h-7 w-8 items-center justify-center rounded-md text-xs text-[#a8a2b6] hover:bg-white/[0.08]',
-                                                lineWidth === w &&
-                                                    'bg-[#fb2c4d] text-white',
+                                                'inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] font-medium transition-colors',
+                                                tool === t.id
+                                                    ? 'border-transparent bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white'
+                                                    : 'border-white/[0.08] text-[#a8a2b6] hover:text-[#f4f1f7]',
+                                                !hasVisualReviewSurface &&
+                                                    'cursor-not-allowed opacity-50',
                                             )}
                                         >
-                                            {w}
+                                            {t.icon}
+                                            {t.id.charAt(0).toUpperCase() +
+                                                t.id.slice(1)}
                                         </button>
                                     ))}
-                                </div>
-                                <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] px-1 py-1">
-                                    {(
-                                        [
-                                            'short',
-                                            'medium',
-                                            'long',
-                                        ] as LaserFadePreset[]
-                                    ).map((preset) => (
-                                        <button
-                                            key={preset}
-                                            type="button"
-                                            onClick={() =>
-                                                setLaserFadePreset(preset)
-                                            }
-                                            className={cn(
-                                                'h-7 rounded-md px-2 text-xs text-[#a8a2b6] capitalize hover:bg-white/[0.08]',
-                                                laserFadePreset === preset &&
-                                                    'bg-[#fb2c4d] text-white',
-                                            )}
-                                        >
-                                            {preset}
-                                        </button>
-                                    ))}
-                                </div>
-                                <button
-                                    type="button"
-                                    disabled={
-                                        !draftStrokes.length &&
-                                        !draftArrowStrokes.length
-                                    }
-                                    onClick={() => {
-                                        setDraftStrokes([]);
-                                        setDraftArrowStrokes([]);
-
-                                        if (isLive && isCoach && channelRef.current) {
-                                            channelRef.current.whisper('drawing.clear', {});
-                                        }
-                                    }}
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] px-3 py-1.5 text-[13px] font-medium text-[#a8a2b6] hover:text-[#f4f1f7] disabled:opacity-50"
-                                >
-                                    <Eraser className="size-4" />
-                                    Clear draft
-                                </button>
-                                {!readOnly && (
+                                    <div className="flex gap-1">
+                                        {colors.map((c) => (
+                                            <button
+                                                key={c}
+                                                type="button"
+                                                onClick={() =>
+                                                    selectDrawColor(c)
+                                                }
+                                                className={cn(
+                                                    'size-7 rounded-md border border-white/[0.08]',
+                                                    drawColor === c &&
+                                                        'ring-2 ring-[#fb2c4d]',
+                                                )}
+                                                style={{ background: c }}
+                                            />
+                                        ))}
+                                    </div>
+                                    <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] px-1 py-1">
+                                        {lineWidths.map((w) => (
+                                            <button
+                                                key={w}
+                                                type="button"
+                                                onClick={() => setLineWidth(w)}
+                                                className={cn(
+                                                    'flex h-7 w-8 items-center justify-center rounded-md text-xs text-[#a8a2b6] hover:bg-white/[0.08]',
+                                                    lineWidth === w &&
+                                                        'bg-[#fb2c4d] text-white',
+                                                )}
+                                            >
+                                                {w}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <div className="flex items-center gap-1 rounded-lg border border-white/[0.08] px-1 py-1">
+                                        {(
+                                            [
+                                                'short',
+                                                'medium',
+                                                'long',
+                                            ] as LaserFadePreset[]
+                                        ).map((preset) => (
+                                            <button
+                                                key={preset}
+                                                type="button"
+                                                onClick={() =>
+                                                    setLaserFadePreset(preset)
+                                                }
+                                                className={cn(
+                                                    'h-7 rounded-md px-2 text-xs text-[#a8a2b6] capitalize hover:bg-white/[0.08]',
+                                                    laserFadePreset ===
+                                                        preset &&
+                                                        'bg-[#fb2c4d] text-white',
+                                                )}
+                                            >
+                                                {preset}
+                                            </button>
+                                        ))}
+                                    </div>
                                     <button
                                         type="button"
                                         disabled={
-                                            !selectedTimestampId ||
-                                            (!draftStrokes.length &&
-                                                !draftArrowStrokes.length)
+                                            !draftStrokes.length &&
+                                            !draftArrowStrokes.length
                                         }
-                                        onClick={saveAnnotation}
-                                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-3 py-1.5 text-[13px] font-medium text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
+                                        onClick={() => {
+                                            setDraftStrokes([]);
+                                            setDraftArrowStrokes([]);
+
+                                            if (
+                                                isLive &&
+                                                isCoach &&
+                                                channelRef.current
+                                            ) {
+                                                channelRef.current.whisper(
+                                                    'drawing.clear',
+                                                    {},
+                                                );
+                                            }
+                                        }}
+                                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] px-3 py-1.5 text-[13px] font-medium text-[#a8a2b6] hover:text-[#f4f1f7] disabled:opacity-50"
                                     >
-                                        <Save className="size-4" />
-                                        Save annotation
+                                        <Eraser className="size-4" />
+                                        Clear draft
                                     </button>
-                                )}
-                                {!readOnly &&
-                                    selectedTimestampId &&
-                                    sortedAssets.maps.length > 0 && (
+                                    {!readOnly && (
+                                        <button
+                                            type="button"
+                                            disabled={
+                                                !selectedTimestampId ||
+                                                (!draftStrokes.length &&
+                                                    !draftArrowStrokes.length)
+                                            }
+                                            onClick={saveAnnotation}
+                                            className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-3 py-1.5 text-[13px] font-medium text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
+                                        >
+                                            <Save className="size-4" />
+                                            Save annotation
+                                        </button>
+                                    )}
+                                    {!readOnly && selectedTimestampId && (
                                         <button
                                             type="button"
                                             onClick={() =>
@@ -2149,330 +2326,334 @@ setIsMuted(false);
                                             Strategy
                                         </button>
                                     )}
-                                {!hasFrameAccurateMedia &&
-                                    hasVisualReviewSurface && (
+                                    {!hasFrameAccurateMedia &&
+                                        hasVisualReviewSurface && (
+                                            <p className="text-[13px] text-[#a8a2b6]">
+                                                YouTube embed overlays are
+                                                visual review marks. Download
+                                                the VOD for frame-accurate saved
+                                                annotations.
+                                            </p>
+                                        )}
+                                    {!hasVisualReviewSurface && (
                                         <p className="text-[13px] text-[#a8a2b6]">
-                                            YouTube embed overlays are visual
-                                            review marks. Download the VOD for
-                                            frame-accurate saved annotations.
+                                            Drawing and laser tools are
+                                            available after the VOD is ready.
                                         </p>
                                     )}
-                                {!hasVisualReviewSurface && (
-                                    <p className="text-[13px] text-[#a8a2b6]">
-                                        Drawing and laser tools are available
-                                        after the VOD is ready.
-                                    </p>
-                                )}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Right: conversation sidebar */}
-                    <div className="sticky top-14 flex h-full flex-col overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#15131b]">
-                        <div className="flex items-center gap-2.5 border-b border-white/[0.08] px-5 py-4">
-                            <MessageSquare className="size-[17px] text-[#fb2c4d]" />
-                            <span className="text-base font-semibold text-[#f4f1f7]">
-                                Conversation
-                            </span>
-                            {readOnly && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-[rgba(255,255,255,0.03)] px-2 py-0.5 text-[11px] font-medium text-[#a8a2b6]">
-                                    <Eye className="size-3" />
-                                    View-only
-                                </span>
+                                </div>
                             )}
-                            <span className="ml-auto rounded-full bg-[rgba(251,44,77,0.14)] px-2 py-0.5 font-mono text-[11px] text-[#fb2c4d]">
-                                {timestamps.length}
-                            </span>
                         </div>
 
-                        {isCoach && students.length > 0 && (
-                            <div className="border-b border-white/[0.08] px-5 py-3">
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        setShowSharePanel(!showSharePanel)
-                                    }
-                                    className="flex w-full items-center gap-2 text-[12.5px] font-medium text-[#a8a2b6] hover:text-[#f4f1f7]"
-                                >
-                                    <Users className="size-4" />
-                                    Shared with {vod.shared_with?.length ??
-                                        0}{' '}
-                                    student
-                                    {vod.shared_with?.length === 1 ? '' : 's'}
-                                    <ChevronRight
-                                        className={cn(
-                                            'ml-auto size-4 transition-transform',
-                                            showSharePanel && 'rotate-90',
-                                        )}
-                                    />
-                                </button>
-                                {showSharePanel && (
-                                    <form
-                                        onSubmit={(e) => {
-                                            e.preventDefault();
-                                            shareForm.transform(() => ({
-                                                student_ids:
-                                                    Array.from(
-                                                        selectedStudentIds,
-                                                    ),
-                                            }));
-                                            shareForm.post(
-                                                `/vods/${vod.id}/share`,
-                                                {
-                                                    preserveScroll: true,
-                                                    onSuccess: () => {
-                                                        setShowSharePanel(
-                                                            false,
-                                                        );
-                                                    },
-                                                },
-                                            );
-                                        }}
-                                        className="mt-2.5 space-y-1.5"
-                                    >
-                                        {students.map((s) => (
-                                            <label
-                                                key={s.id}
-                                                className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-[#a8a2b6] hover:bg-white/[0.04]"
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    checked={selectedStudentIds.has(
-                                                        s.id,
-                                                    )}
-                                                    onChange={(e) => {
-                                                        setSelectedStudentIds(
-                                                            (prev) => {
-                                                                const next =
-                                                                    new Set(
-                                                                        prev,
-                                                                    );
-
-                                                                if (
-                                                                    e.target
-                                                                        .checked
-                                                                ) {
-next.add(
-                                                                        s.id,
-                                                                    );
-} else {
-next.delete(
-                                                                        s.id,
-                                                                    );
-}
-
-                                                                return next;
-                                                            },
-                                                        );
-                                                    }}
-                                                    className="size-3.5 rounded border-white/[0.12] bg-[#0c0b0f] text-[#fb2c4d] accent-[#fb2c4d]"
-                                                />
-                                                <span className="grid size-5 place-items-center rounded-full bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[10px] font-semibold text-white">
-                                                    {s.name[0]}
-                                                </span>
-                                                {s.name}
-                                            </label>
-                                        ))}
-                                        <button
-                                            type="submit"
-                                            disabled={shareForm.processing}
-                                            className="mt-1 w-full rounded-lg bg-gradient-to-br from-[#ff4d68] to-[#e11d48] py-1.5 text-[12px] font-semibold text-white hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
-                                        >
-                                            {shareForm.processing
-                                                ? 'Saving...'
-                                                : 'Save sharing'}
-                                        </button>
-                                    </form>
+                        {/* Right: conversation sidebar */}
+                        <div className="sticky top-14 flex h-full flex-col overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#15131b]">
+                            <div className="flex items-center gap-2.5 border-b border-white/[0.08] px-5 py-4">
+                                <MessageSquare className="size-[17px] text-[#fb2c4d]" />
+                                <span className="text-base font-semibold text-[#f4f1f7]">
+                                    Conversation
+                                </span>
+                                {readOnly && (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-[rgba(255,255,255,0.03)] px-2 py-0.5 text-[11px] font-medium text-[#a8a2b6]">
+                                        <Eye className="size-3" />
+                                        View-only
+                                    </span>
                                 )}
+                                <span className="ml-auto rounded-full bg-[rgba(251,44,77,0.14)] px-2 py-0.5 font-mono text-[11px] text-[#fb2c4d]">
+                                    {timestamps.length}
+                                </span>
                             </div>
-                        )}
 
-                        <div className="flex-1 overflow-auto px-5 py-2">
-                            {timestamps.map((ts) => {
-                                const isSelected =
-                                    selectedTimestampId === ts.id;
-                                const dot = categoryDot(ts.tags);
-
-                                return (
+                            {isCoach && students.length > 0 && (
+                                <div className="border-b border-white/[0.08] px-5 py-3">
                                     <button
-                                        key={ts.id}
                                         type="button"
-                                        onClick={() => {
-                                            setSelectedTimestampId(ts.id);
-                                            seek(ts.time_seconds);
-                                        }}
-                                        className={cn(
-                                            'flex w-full gap-3 border-b border-white/[0.08] py-4 text-left transition last:border-b-0',
-                                            isSelected && 'opacity-100',
-                                        )}
+                                        onClick={() =>
+                                            setShowSharePanel(!showSharePanel)
+                                        }
+                                        className="flex w-full items-center gap-2 text-[12.5px] font-medium text-[#a8a2b6] hover:text-[#f4f1f7]"
                                     >
-                                        <span
-                                            className="grid size-8 shrink-0 place-items-center rounded-full text-[12px] font-semibold text-white"
-                                            style={{
-                                                background:
-                                                    'linear-gradient(150deg, #ff8094, #fb2c4d)',
+                                        <Users className="size-4" />
+                                        Shared with{' '}
+                                        {vod.shared_with?.length ?? 0} student
+                                        {vod.shared_with?.length === 1
+                                            ? ''
+                                            : 's'}
+                                        <ChevronRight
+                                            className={cn(
+                                                'ml-auto size-4 transition-transform',
+                                                showSharePanel && 'rotate-90',
+                                            )}
+                                        />
+                                    </button>
+                                    {showSharePanel && (
+                                        <form
+                                            onSubmit={(e) => {
+                                                e.preventDefault();
+                                                shareForm.transform(() => ({
+                                                    student_ids:
+                                                        Array.from(
+                                                            selectedStudentIds,
+                                                        ),
+                                                }));
+                                                shareForm.post(
+                                                    `/vods/${vod.id}/share`,
+                                                    {
+                                                        preserveScroll: true,
+                                                        onSuccess: () => {
+                                                            setShowSharePanel(
+                                                                false,
+                                                            );
+                                                        },
+                                                    },
+                                                );
                                             }}
+                                            className="mt-2.5 space-y-1.5"
                                         >
-                                            {(vod.player?.name ?? 'U')[0]}
-                                        </span>
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-[13.5px] font-semibold whitespace-nowrap text-[#f4f1f7]">
-                                                    {vod.player?.name ??
-                                                        'Unassigned'}
-                                                </span>
-                                                <span className="shrink-0 rounded-full bg-[rgba(251,44,77,0.14)] px-2 py-0.5 font-mono text-[11px] text-[#fb2c4d]">
-                                                    {formatTime(
-                                                        ts.time_seconds,
-                                                    )}
-                                                </span>
-                                            </div>
-                                            <div className="mt-2 text-[13.5px] leading-relaxed text-[#dcd9e6]">
-                                                {ts.label}
-                                                {ts.notes && (
-                                                    <span className="mt-1 block text-[#a8a2b6]">
-                                                        {ts.notes}
+                                            {students.map((s) => (
+                                                <label
+                                                    key={s.id}
+                                                    className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-[#a8a2b6] hover:bg-white/[0.04]"
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedStudentIds.has(
+                                                            s.id,
+                                                        )}
+                                                        onChange={(e) => {
+                                                            setSelectedStudentIds(
+                                                                (prev) => {
+                                                                    const next =
+                                                                        new Set(
+                                                                            prev,
+                                                                        );
+
+                                                                    if (
+                                                                        e.target
+                                                                            .checked
+                                                                    ) {
+                                                                        next.add(
+                                                                            s.id,
+                                                                        );
+                                                                    } else {
+                                                                        next.delete(
+                                                                            s.id,
+                                                                        );
+                                                                    }
+
+                                                                    return next;
+                                                                },
+                                                            );
+                                                        }}
+                                                        className="size-3.5 rounded border-white/[0.12] bg-[#0c0b0f] text-[#fb2c4d] accent-[#fb2c4d]"
+                                                    />
+                                                    <span className="grid size-5 place-items-center rounded-full bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[10px] font-semibold text-white">
+                                                        {s.name[0]}
                                                     </span>
-                                                )}
-                                            </div>
-                                            {ts.annotations.length > 0 && (
-                                                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                                                    {ts.annotations.some(
-                                                        (a) =>
-                                                            a.type ===
-                                                            'strategy',
-                                                    ) && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                setSelectedTimestampId(
-                                                                    ts.id,
-                                                                );
-                                                                setShowStrategyModal(
-                                                                    true,
-                                                                );
-                                                            }}
-                                                            className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(59,182,247,0.32)] bg-[rgba(59,182,247,0.14)] px-2.5 py-1.5 text-[11px] text-[#3bb6f7] hover:bg-[rgba(59,182,247,0.22)]"
-                                                        >
-                                                            <MapIcon className="size-3" />
-                                                            Strategy
-                                                        </button>
+                                                    {s.name}
+                                                </label>
+                                            ))}
+                                            <button
+                                                type="submit"
+                                                disabled={shareForm.processing}
+                                                className="mt-1 w-full rounded-lg bg-gradient-to-br from-[#ff4d68] to-[#e11d48] py-1.5 text-[12px] font-semibold text-white hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
+                                            >
+                                                {shareForm.processing
+                                                    ? 'Saving...'
+                                                    : 'Save sharing'}
+                                            </button>
+                                        </form>
+                                    )}
+                                </div>
+                            )}
+
+                            <div className="flex-1 overflow-auto px-5 py-2">
+                                {timestamps.map((ts) => {
+                                    const isSelected =
+                                        selectedTimestampId === ts.id;
+                                    const dot = categoryDot(ts.tags);
+
+                                    return (
+                                        <button
+                                            key={ts.id}
+                                            type="button"
+                                            onClick={() => {
+                                                setSelectedTimestampId(ts.id);
+                                                seek(ts.time_seconds);
+                                            }}
+                                            className={cn(
+                                                'flex w-full gap-3 border-b border-white/[0.08] py-4 text-left transition last:border-b-0',
+                                                isSelected && 'opacity-100',
+                                            )}
+                                        >
+                                            <span
+                                                className="grid size-8 shrink-0 place-items-center rounded-full text-[12px] font-semibold text-white"
+                                                style={{
+                                                    background:
+                                                        'linear-gradient(150deg, #ff8094, #fb2c4d)',
+                                                }}
+                                            >
+                                                {(vod.player?.name ?? 'U')[0]}
+                                            </span>
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="text-[13.5px] font-semibold whitespace-nowrap text-[#f4f1f7]">
+                                                        {vod.player?.name ??
+                                                            'Unassigned'}
+                                                    </span>
+                                                    <span className="shrink-0 rounded-full bg-[rgba(251,44,77,0.14)] px-2 py-0.5 font-mono text-[11px] text-[#fb2c4d]">
+                                                        {formatTime(
+                                                            ts.time_seconds,
+                                                        )}
+                                                    </span>
+                                                </div>
+                                                <div className="mt-2 text-[13.5px] leading-relaxed text-[#dcd9e6]">
+                                                    {ts.label}
+                                                    {ts.notes && (
+                                                        <span className="mt-1 block text-[#a8a2b6]">
+                                                            {ts.notes}
+                                                        </span>
                                                     )}
-                                                    {ts.annotations.some(
-                                                        (a) =>
-                                                            a.type !==
-                                                            'strategy',
-                                                    ) && (
-                                                        <div className="inline-flex items-center gap-2 rounded-lg border border-[rgba(251,44,77,0.32)] bg-[rgba(251,44,77,0.14)] px-2.5 py-1.5 text-[11px] text-[#fb2c4d]">
-                                                            <Pencil className="size-3" />
-                                                            {
-                                                                ts.annotations.filter(
+                                                </div>
+                                                {ts.annotations.length > 0 && (
+                                                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                                                        {ts.annotations.some(
+                                                            (a) =>
+                                                                a.type ===
+                                                                'strategy',
+                                                        ) && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={(
+                                                                    e,
+                                                                ) => {
+                                                                    e.stopPropagation();
+                                                                    setSelectedTimestampId(
+                                                                        ts.id,
+                                                                    );
+                                                                    setShowStrategyModal(
+                                                                        true,
+                                                                    );
+                                                                }}
+                                                                className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(59,182,247,0.32)] bg-[rgba(59,182,247,0.14)] px-2.5 py-1.5 text-[11px] text-[#3bb6f7] hover:bg-[rgba(59,182,247,0.22)]"
+                                                            >
+                                                                <MapIcon className="size-3" />
+                                                                Strategy
+                                                            </button>
+                                                        )}
+                                                        {ts.annotations.some(
+                                                            (a) =>
+                                                                a.type !==
+                                                                'strategy',
+                                                        ) && (
+                                                            <div className="inline-flex items-center gap-2 rounded-lg border border-[rgba(251,44,77,0.32)] bg-[rgba(251,44,77,0.14)] px-2.5 py-1.5 text-[11px] text-[#fb2c4d]">
+                                                                <Pencil className="size-3" />
+                                                                {
+                                                                    ts.annotations.filter(
+                                                                        (a) =>
+                                                                            a.type !==
+                                                                            'strategy',
+                                                                    ).length
+                                                                }{' '}
+                                                                {ts.annotations.filter(
                                                                     (a) =>
                                                                         a.type !==
                                                                         'strategy',
-                                                                ).length
-                                                            }{' '}
-                                                            {ts.annotations.filter(
-                                                                (a) =>
-                                                                    a.type !==
-                                                                    'strategy',
-                                                            ).length === 1
-                                                                ? 'drawing'
-                                                                : 'drawings'}
-                                                        </div>
-                                                    )}
+                                                                ).length === 1
+                                                                    ? 'drawing'
+                                                                    : 'drawings'}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )}
+                                                <div className="mt-2.5 flex items-center gap-3.5">
+                                                    <span className="inline-flex items-center gap-1.5 text-[11px] text-[#a8a2b6]">
+                                                        <span
+                                                            className="size-[7px] rounded-full"
+                                                            style={{
+                                                                background: dot,
+                                                            }}
+                                                        />
+                                                        {categoryLabel(ts.tags)}
+                                                    </span>
                                                 </div>
-                                            )}
-                                            <div className="mt-2.5 flex items-center gap-3.5">
-                                                <span className="inline-flex items-center gap-1.5 text-[11px] text-[#a8a2b6]">
-                                                    <span
-                                                        className="size-[7px] rounded-full"
-                                                        style={{
-                                                            background: dot,
-                                                        }}
-                                                    />
-                                                    {categoryLabel(ts.tags)}
-                                                </span>
                                             </div>
-                                        </div>
-                                    </button>
-                                );
-                            })}
-                        </div>
-
-                        {/* Compose */}
-                        {readOnly ? (
-                            <div className="flex items-center justify-center gap-2 border-t border-white/[0.08] bg-[#1c1925] px-4 py-4 text-[12.5px] text-[#6f6a80]">
-                                <Eye className="size-4 text-[#a8a2b6]" />
-                                View-only mode — only{' '}
-                                {vod.user?.name ?? 'the coach'} can add
-                                timestamps
+                                        </button>
+                                    );
+                                })}
                             </div>
-                        ) : (
-                            <form
-                                onSubmit={submitTimestamp}
-                                className="flex items-center gap-2.5 border-t border-white/[0.08] bg-[#1c1925] px-4 py-3"
-                            >
-                                <span className="shrink-0 rounded-[10px] bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-2.5 py-1.5 font-mono text-[12px] font-semibold text-white">
-                                    {formatTime(currentTime)}
-                                </span>
-                                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                                    <input
-                                        id="compose-input"
-                                        type="text"
-                                        placeholder="Label…"
-                                        value={timestampForm.data.label}
-                                        onChange={(e) =>
-                                            timestampForm.setData(
-                                                'label',
-                                                e.target.value,
-                                            )
-                                        }
-                                        className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] outline-none placeholder:text-[#6f6a80] focus:border-[rgba(251,44,77,0.32)]"
-                                    />
-                                    <input
-                                        type="text"
-                                        placeholder="Notes (optional)…"
-                                        value={timestampForm.data.notes}
-                                        onChange={(e) =>
-                                            timestampForm.setData(
-                                                'notes',
-                                                e.target.value,
-                                            )
-                                        }
-                                        className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] outline-none placeholder:text-[#6f6a80] focus:border-[rgba(251,44,77,0.32)]"
-                                    />
-                                    <input
-                                        type="text"
-                                        placeholder="Tags: macro, lane, fight…"
-                                        value={timestampForm.data.tags}
-                                        onChange={(e) =>
-                                            timestampForm.setData(
-                                                'tags',
-                                                e.target.value,
-                                            )
-                                        }
-                                        className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] outline-none placeholder:text-[#6f6a80] focus:border-[rgba(251,44,77,0.32)]"
-                                    />
+
+                            {/* Compose */}
+                            {readOnly ? (
+                                <div className="flex items-center justify-center gap-2 border-t border-white/[0.08] bg-[#1c1925] px-4 py-4 text-[12.5px] text-[#6f6a80]">
+                                    <Eye className="size-4 text-[#a8a2b6]" />
+                                    View-only mode — only{' '}
+                                    {vod.user?.name ?? 'the coach'} can add
+                                    timestamps
                                 </div>
-                                <button
-                                    type="submit"
-                                    disabled={timestampForm.processing}
-                                    className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
+                            ) : (
+                                <form
+                                    onSubmit={submitTimestamp}
+                                    className="flex items-center gap-2.5 border-t border-white/[0.08] bg-[#1c1925] px-4 py-3"
                                 >
-                                    <Plus className="size-4" />
-                                </button>
-                            </form>
-                        )}
-                    </div>
+                                    <span className="shrink-0 rounded-[10px] bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-2.5 py-1.5 font-mono text-[12px] font-semibold text-white">
+                                        {formatTime(currentTime)}
+                                    </span>
+                                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                                        <input
+                                            id="compose-input"
+                                            type="text"
+                                            placeholder="Label…"
+                                            value={timestampForm.data.label}
+                                            onChange={(e) =>
+                                                timestampForm.setData(
+                                                    'label',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] outline-none placeholder:text-[#6f6a80] focus:border-[rgba(251,44,77,0.32)]"
+                                        />
+                                        <input
+                                            type="text"
+                                            placeholder="Notes (optional)…"
+                                            value={timestampForm.data.notes}
+                                            onChange={(e) =>
+                                                timestampForm.setData(
+                                                    'notes',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] outline-none placeholder:text-[#6f6a80] focus:border-[rgba(251,44,77,0.32)]"
+                                        />
+                                        <input
+                                            type="text"
+                                            placeholder="Tags: macro, lane, fight…"
+                                            value={timestampForm.data.tags}
+                                            onChange={(e) =>
+                                                timestampForm.setData(
+                                                    'tags',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            className="h-8 rounded-lg border border-white/[0.08] bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] outline-none placeholder:text-[#6f6a80] focus:border-[rgba(251,44,77,0.32)]"
+                                        />
+                                    </div>
+                                    <button
+                                        type="submit"
+                                        disabled={timestampForm.processing}
+                                        className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-gradient-to-br from-[#ff4d68] to-[#e11d48] text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
+                                    >
+                                        <Plus className="size-4" />
+                                    </button>
+                                </form>
+                            )}
+                        </div>
                     </div>
                 </div>
             </div>
 
             {/* Chat panel — slide-in from right, over the sidebar */}
             {isLive && showChat && (
-                <div className="fixed right-0 top-0 z-50 flex h-screen w-[340px] flex-col border-l border-white/[0.08] bg-[#0f0d14] shadow-2xl">
+                <div className="fixed top-0 right-0 z-50 flex h-screen w-[340px] flex-col border-l border-white/[0.08] bg-[#0f0d14] shadow-2xl">
                     <div className="flex items-center gap-2.5 border-b border-white/[0.08] px-5 py-4">
                         <MessageCircle className="size-[17px] text-[#fb2c4d]" />
                         <span className="text-base font-semibold text-[#f4f1f7]">
@@ -2488,7 +2669,7 @@ next.delete(
                         </button>
                     </div>
 
-                    <div className="flex-1 overflow-auto px-4 py-3 space-y-3">
+                    <div className="flex-1 space-y-3 overflow-auto px-4 py-3">
                         {chatMessages.length === 0 ? (
                             <p className="py-8 text-center text-[13px] text-[#6f6a80]">
                                 No messages yet. Say something!
@@ -2499,7 +2680,8 @@ next.delete(
                                     key={msg.id}
                                     className={cn(
                                         'flex flex-col gap-0.5',
-                                        msg.userId === auth.user.id && 'items-end',
+                                        msg.userId === auth.user.id &&
+                                            'items-end',
                                     )}
                                 >
                                     <span className="text-[11px] text-[#6f6a80]">
@@ -2555,7 +2737,6 @@ next.delete(
                         (a) => a.type === 'strategy',
                     )?.id ?? null
                 }
-                mapImageUrl={sortedAssets.maps[0]?.image_url ?? ''}
                 championAssets={sortedAssets.champions}
                 initialElements={
                     selectedTimestamp?.annotations
@@ -2566,6 +2747,7 @@ next.delete(
                                     .elements ?? [],
                         ) ?? []
                 }
+                mapImageUrl={strategyMapImageUrl}
                 readOnly={readOnly}
             />
         </>
