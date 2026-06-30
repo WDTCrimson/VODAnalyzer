@@ -9,10 +9,12 @@ use App\Models\ReviewSession;
 use App\Models\Timestamp;
 use App\Models\Vod;
 use App\Models\VodAsset;
+use App\Models\VodShare;
 use App\Support\Vod\MediaMetadata;
 use App\Support\Vod\YouTubeUrl;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -38,7 +40,7 @@ class VodController extends Controller
 
         $vodsQuery = Vod::whereIn('user_id', $vodQueryIds)
             ->when($user->isStudent(), function ($query) use ($user) {
-                $sharedVodIds = \App\Models\VodShare::where('student_id', $user->id)->pluck('vod_id');
+                $sharedVodIds = VodShare::where('student_id', $user->id)->pluck('vod_id');
                 $query->orWhereIn('id', $sharedVodIds);
             })
             ->with(['player:id,name,handle', 'reviewSession:id,title', 'user:id,name', 'sharedWithStudents:id,name'])
@@ -49,7 +51,7 @@ class VodController extends Controller
 
         $recentTimestamps = Timestamp::whereIn('vod_id', Vod::whereIn('user_id', $vodQueryIds)
             ->when($user->isStudent(), function ($query) use ($user) {
-                $sharedVodIds = \App\Models\VodShare::where('student_id', $user->id)->pluck('vod_id');
+                $sharedVodIds = VodShare::where('student_id', $user->id)->pluck('vod_id');
                 $query->orWhereIn('id', $sharedVodIds);
             })
             ->select('id'))
@@ -276,11 +278,7 @@ class VodController extends Controller
 
     public function updateDuration(Request $request, Vod $vod): \Illuminate\Http\Response
     {
-        $isOwner = $request->user()->id === $vod->user_id;
-        $isCoachOfOwner = $request->user()->isCoach()
-            && $vod->user?->coach_id === $request->user()->id;
-
-        abort_unless($isOwner || $isCoachOfOwner, 403);
+        $this->authorizeManage($request, $vod);
 
         $validated = $request->validate([
             'duration_seconds' => ['required', 'numeric', 'min:1', 'max:86400'],
@@ -293,13 +291,32 @@ class VodController extends Controller
         return response()->noContent();
     }
 
+    public function destroy(Request $request, Vod $vod): RedirectResponse
+    {
+        $this->authorizeManage($request, $vod);
+
+        $paths = collect([
+            $vod->storage_path,
+            $vod->thumbnail_path,
+            ...$vod->assets()->pluck('path')->all(),
+        ])->filter()->unique()->values();
+
+        DB::transaction(fn () => $vod->delete());
+
+        $paths->each(fn (string $path) => Storage::disk('local')->delete($path));
+        $paths
+            ->map(fn (string $path) => dirname($path))
+            ->filter(fn (string $directory) => $directory !== '.')
+            ->unique()
+            ->each(fn (string $directory) => Storage::disk('local')->deleteDirectory($directory));
+        Storage::disk('local')->deleteDirectory('vods/'.$vod->user_id.'/'.$vod->id);
+
+        return to_route('vods.index');
+    }
+
     public function share(Request $request, Vod $vod): RedirectResponse
     {
-        $isOwner = $request->user()->id === $vod->user_id;
-        $isCoachOfOwner = $request->user()->isCoach()
-            && $vod->user?->coach_id === $request->user()->id;
-
-        abort_unless($isOwner || $isCoachOfOwner, 403);
+        $this->authorizeManage($request, $vod);
 
         $validated = $request->validate([
             'student_ids' => ['required', 'array'],
@@ -313,11 +330,7 @@ class VodController extends Controller
 
     public function storeStrategy(Request $request, Vod $vod): RedirectResponse
     {
-        $isOwner = $request->user()->id === $vod->user_id;
-        $isCoachOfOwner = $request->user()->isCoach()
-            && $vod->user?->coach_id === $request->user()->id;
-
-        abort_unless($isOwner || $isCoachOfOwner, 403);
+        $this->authorizeManage($request, $vod);
 
         $validated = $request->validate([
             'time_seconds' => ['required', 'numeric', 'min:0'],
@@ -342,5 +355,14 @@ class VodController extends Controller
         ]);
 
         return back();
+    }
+
+    private function authorizeManage(Request $request, Vod $vod): void
+    {
+        $isOwner = $request->user()->id === $vod->user_id;
+        $isCoachOfOwner = $request->user()->isCoach()
+            && $vod->user?->coach_id === $request->user()->id;
+
+        abort_unless($isOwner || $isCoachOfOwner, 403);
     }
 }

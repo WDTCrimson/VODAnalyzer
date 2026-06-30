@@ -5,6 +5,7 @@ use App\Models\Annotation;
 use App\Models\Timestamp;
 use App\Models\User;
 use App\Models\Vod;
+use App\Models\VodAsset;
 use App\Support\Vod\MediaMetadata;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -148,6 +149,68 @@ test('users cannot access another owners vod', function () {
     ]);
 
     $this->actingAs($other)->get(route('vods.show', $vod))->assertForbidden();
+});
+
+test('a user can delete their vod and stored assets', function () {
+    Storage::fake('local');
+    $user = User::factory()->create();
+    $vod = Vod::create([
+        'user_id' => $user->id,
+        'title' => 'Delete me',
+        'game' => 'league_of_legends',
+        'source_type' => Vod::SOURCE_LOCAL,
+        'status' => Vod::STATUS_READY,
+        'storage_path' => 'vods/'.$user->id.'/delete-me/source.mp4',
+        'thumbnail_path' => 'vods/'.$user->id.'/delete-me/thumbnail.jpg',
+    ]);
+    VodAsset::create([
+        'vod_id' => $vod->id,
+        'kind' => 'source',
+        'path' => 'vods/'.$user->id.'/delete-me/source.mp4',
+    ]);
+    $timestamp = Timestamp::create([
+        'vod_id' => $vod->id,
+        'user_id' => $user->id,
+        'label' => 'Fight',
+        'time_seconds' => 12,
+    ]);
+    Annotation::create([
+        'vod_id' => $vod->id,
+        'timestamp_id' => $timestamp->id,
+        'user_id' => $user->id,
+        'payload' => ['strokes' => []],
+    ]);
+    Storage::disk('local')->put($vod->storage_path, 'video');
+    Storage::disk('local')->put($vod->thumbnail_path, 'thumb');
+
+    $this->actingAs($user)
+        ->delete(route('vods.destroy', $vod))
+        ->assertRedirect(route('vods.index'));
+
+    expect(Vod::count())->toBe(0)
+        ->and(Timestamp::count())->toBe(0)
+        ->and(Annotation::count())->toBe(0)
+        ->and(VodAsset::count())->toBe(0);
+    Storage::disk('local')->assertMissing('vods/'.$user->id.'/delete-me/source.mp4');
+    Storage::disk('local')->assertMissing('vods/'.$user->id.'/delete-me/thumbnail.jpg');
+});
+
+test('users cannot delete another owners vod', function () {
+    $owner = User::factory()->create();
+    $other = User::factory()->create();
+    $vod = Vod::create([
+        'user_id' => $owner->id,
+        'title' => 'Private review',
+        'game' => 'league_of_legends',
+        'source_type' => Vod::SOURCE_YOUTUBE_EMBED,
+        'status' => Vod::STATUS_READY,
+        'external_url' => 'https://youtu.be/abc123XYZ99',
+        'external_id' => 'abc123XYZ99',
+    ]);
+
+    $this->actingAs($other)->delete(route('vods.destroy', $vod))->assertForbidden();
+
+    expect($vod->fresh())->not->toBeNull();
 });
 
 test('download job marks vod failed when yt-dlp is unavailable', function () {

@@ -1,14 +1,22 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     Download,
     FileVideo,
     Play,
     Plus,
     Search,
+    Trash2,
     Youtube,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import type { Player, ReviewSession, VodSummary } from '@/types';
 
 type Props = {
@@ -40,6 +48,7 @@ export default function VodIndex({
 }: Props) {
     const [query, setQuery] = useState('');
     const [activeFilter, setActiveFilter] = useState('All');
+    const [deleteTarget, setDeleteTarget] = useState<VodSummary | null>(null);
     const form = useForm<{
         title: string;
         source_type: 'local' | 'youtube_embed' | 'youtube_download';
@@ -59,6 +68,30 @@ export default function VodIndex({
         youtube_url: '',
         video: null,
     });
+    const deleteForm = useForm({});
+
+    useEffect(() => {
+        const hasPendingMetadata = vods.some(
+            (vod) =>
+                vod.status === 'pending' ||
+                vod.status === 'processing' ||
+                (vod.source_type === 'youtube_download' &&
+                    vod.status === 'ready' &&
+                    !vod.duration_seconds),
+        );
+
+        if (!hasPendingMetadata) {
+            return;
+        }
+
+        const interval = window.setInterval(() => {
+            router.reload({
+                only: ['vods'],
+            });
+        }, 5000);
+
+        return () => window.clearInterval(interval);
+    }, [vods]);
 
     const filteredVods = useMemo(() => {
         return vods.filter((vod) => {
@@ -106,6 +139,17 @@ matchesFilter = vod.source_type === 'local';
         form.post('/vods', {
             forceFormData: form.data.source_type === 'local',
             preserveScroll: true,
+        });
+    }
+
+    function deleteVod() {
+        if (!deleteTarget) {
+            return;
+        }
+
+        deleteForm.delete(`/vods/${deleteTarget.id}`, {
+            preserveScroll: true,
+            onSuccess: () => setDeleteTarget(null),
         });
     }
 
@@ -370,11 +414,15 @@ matchesFilter = vod.source_type === 'local';
                                             '251,44,77';
 
                                         return (
-                                            <Link
+                                            <div
                                                 key={vod.id}
-                                                href={`/vods/${vod.id}`}
-                                                className="group overflow-hidden rounded-[18px] border border-white/[0.08] bg-[#15131b] transition hover:border-[rgba(251,44,77,0.32)] hover:-translate-y-[3px] hover:shadow-[0_24px_50px_-22px_rgba(251,44,77,0.42)]"
+                                                className="group relative overflow-hidden rounded-[18px] border border-white/[0.08] bg-[#15131b] transition hover:border-[rgba(251,44,77,0.32)] hover:-translate-y-[3px] hover:shadow-[0_24px_50px_-22px_rgba(251,44,77,0.42)]"
                                             >
+                                                <Link
+                                                    href={`/vods/${vod.id}`}
+                                                    className="absolute inset-0 z-10 rounded-[18px]"
+                                                    aria-label={`Open ${vod.title}`}
+                                                />
                                                 <div
                                                     className="relative aspect-video overflow-hidden"
                                                     style={{
@@ -446,7 +494,18 @@ matchesFilter = vod.source_type === 'local';
                                                         </div>
                                                     )}
                                                 </div>
-                                                <div className="p-4">
+                                                <div className="relative p-4">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setDeleteTarget(vod)
+                                                        }
+                                                        className="absolute right-3 top-3 z-20 grid size-8 place-items-center rounded-full border border-[rgba(251,44,77,0.24)] bg-[rgba(12,8,12,.86)] text-[#fb2c4d] opacity-0 transition hover:bg-[rgba(251,44,77,0.16)] group-hover:opacity-100 focus:opacity-100"
+                                                        aria-label={`Delete ${vod.title}`}
+                                                        title="Delete VOD"
+                                                    >
+                                                        <Trash2 className="size-4" />
+                                                    </button>
                                                     <div className="text-[14px] font-semibold leading-snug text-[#f4f1f7] line-clamp-2 min-h-[37px]">
                                                         {vod.title}
                                                     </div>
@@ -471,7 +530,7 @@ matchesFilter = vod.source_type === 'local';
                                                         </span>
                                                     </div>
                                                 </div>
-                                            </Link>
+                                            </div>
                                         );
                                     })}
 
@@ -504,6 +563,50 @@ matchesFilter = vod.source_type === 'local';
                         </div>
                     </div>
                 </div>
+
+                <Dialog
+                    open={!!deleteTarget}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setDeleteTarget(null);
+                        }
+                    }}
+                >
+                    <DialogContent className="border-white/[0.08] bg-[#15131b] text-[#f4f1f7] sm:max-w-sm">
+                        <DialogHeader>
+                            <DialogTitle className="text-[15px] font-semibold text-[#f4f1f7]">
+                                Delete VOD?
+                            </DialogTitle>
+                            <DialogDescription className="text-[12.5px] text-[#a8a2b6]">
+                                This will permanently remove{' '}
+                                <strong className="text-[#f4f1f7]">
+                                    {deleteTarget?.title}
+                                </strong>
+                                , including timestamps, drawings, shares, and
+                                downloaded files. This cannot be undone.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="flex justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setDeleteTarget(null)}
+                                className="rounded-full border border-white/[0.08] px-3.5 py-1.5 text-[12px] font-medium text-[#a8a2b6] hover:bg-white/[0.04] hover:text-[#f4f1f7]"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                disabled={deleteForm.processing}
+                                onClick={deleteVod}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(251,44,77,0.25)] bg-[rgba(251,44,77,0.12)] px-4 py-1.5 text-[12px] font-semibold text-[#fb2c4d] disabled:opacity-50 hover:bg-[rgba(251,44,77,0.22)]"
+                            >
+                                {deleteForm.processing
+                                    ? 'Deleting...'
+                                    : 'Delete VOD'}
+                            </button>
+                        </div>
+                    </DialogContent>
+                </Dialog>
         </>
     );
 }
