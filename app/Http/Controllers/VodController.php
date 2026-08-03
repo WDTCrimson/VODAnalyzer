@@ -10,6 +10,7 @@ use App\Models\Timestamp;
 use App\Models\Vod;
 use App\Models\VodAsset;
 use App\Models\VodShare;
+use App\Support\Strategy\StrategyPayloadValidator;
 use App\Support\Vod\MediaMetadata;
 use App\Support\Vod\YouTubeUrl;
 use Illuminate\Http\RedirectResponse;
@@ -125,7 +126,7 @@ class VodController extends Controller
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'source_type' => ['required', Rule::in([Vod::SOURCE_LOCAL, Vod::SOURCE_YOUTUBE_EMBED, Vod::SOURCE_YOUTUBE_DOWNLOAD])],
-            'game' => ['nullable', 'string', 'max:255'],
+            'game' => ['required', 'string', Rule::in(Vod::SUPPORTED_GAMES)],
             'player_id' => ['nullable', 'integer', 'exists:players,id'],
             'player_name' => ['nullable', 'string', 'max:255'],
             'review_session_id' => ['nullable', 'integer', 'exists:review_sessions,id'],
@@ -146,7 +147,7 @@ class VodController extends Controller
 
         $player = $this->resolvePlayer($request, $validated);
         $session = $this->resolveSession($request, $validated);
-        $game = $validated['game'] ?? 'league_of_legends';
+        $game = $validated['game'];
 
         if ($validated['source_type'] === Vod::SOURCE_LOCAL) {
             $vod = $this->storeLocalVod($request, $metadata, $validated, $player, $session, $game);
@@ -235,7 +236,7 @@ class VodController extends Controller
         if ($validated['player_name'] ?? null) {
             return Player::firstOrCreate(
                 ['user_id' => $request->user()->id, 'name' => $validated['player_name']],
-                ['primary_game' => $validated['game'] ?? 'league_of_legends']
+                ['primary_game' => $validated['game']]
             );
         }
 
@@ -328,14 +329,19 @@ class VodController extends Controller
         return back();
     }
 
-    public function storeStrategy(Request $request, Vod $vod): RedirectResponse
-    {
+    public function storeStrategy(
+        Request $request,
+        Vod $vod,
+        StrategyPayloadValidator $strategyPayloadValidator,
+    ): RedirectResponse {
         $this->authorizeManage($request, $vod);
 
         $validated = $request->validate([
             'time_seconds' => ['required', 'numeric', 'min:0'],
             'payload' => ['required', 'array'],
         ]);
+
+        $strategyPayloadValidator->validate($vod, $validated['payload']);
 
         $timestamp = $vod->timestamps()->create([
             'user_id' => $request->user()->id,

@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\Support\League\DataDragonSync;
 use Illuminate\Console\Command;
-use Symfony\Component\Console\Helper\ProgressBar;
 
 class SyncLeagueAssets extends Command
 {

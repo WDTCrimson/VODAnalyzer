@@ -1,8 +1,10 @@
+export type SupportedGame = 'league_of_legends' | 'valorant';
+
 export type Player = {
     id: number;
     name: string;
     handle?: string | null;
-    primary_game?: string;
+    primary_game?: SupportedGame;
     notes?: string | null;
     strengths?: string | null;
     weaknesses?: string | null;
@@ -33,7 +35,7 @@ export type PoolItem = {
 export type ReviewSession = {
     id: number;
     title: string;
-    game: string;
+    game: SupportedGame;
     share_token?: string;
     is_live?: boolean;
     player?: Player | null;
@@ -54,7 +56,7 @@ export type Student = {
 export type VodSummary = {
     id: number;
     title: string;
-    game: string;
+    game: SupportedGame;
     source_type: 'local' | 'youtube_embed' | 'youtube_download';
     status: 'pending' | 'processing' | 'ready' | 'failed';
     duration_seconds?: number | null;
@@ -109,4 +111,10 @@ export type GameAsset = {
     version: string;
     image_url?: string | null;
     data?: Record<string, unknown> | null;
+};
+
+export type GameAssets = {
+    characters: GameAsset[];
+    maps: GameAsset[];
+    auxiliary: GameAsset[];
 };

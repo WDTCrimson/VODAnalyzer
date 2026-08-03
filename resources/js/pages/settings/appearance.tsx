@@ -18,7 +18,7 @@ export default function AppearancePage() {
 
             <div className="rounded-[18px] border border-white/[0.08] bg-[#15131b] p-6">
                 <div className="mb-6">
-                    <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#fb2c4d]">
+                    <span className="font-mono text-[10.5px] font-medium tracking-[0.26em] text-[#fb2c4d] uppercase">
                         Appearance
                     </span>
                     <h2 className="mt-1.5 text-[16px] font-semibold text-[#f4f1f7]">

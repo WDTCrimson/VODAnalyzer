@@ -29,7 +29,7 @@ export default function Profile({
                 {/* Profile section */}
                 <div className="rounded-[18px] border border-white/[0.08] bg-[#15131b] p-6">
                     <div className="mb-6">
-                        <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#fb2c4d]">
+                        <span className="font-mono text-[10.5px] font-medium tracking-[0.26em] text-[#fb2c4d] uppercase">
                             Profile
                         </span>
                         <h2 className="mt-1.5 text-[16px] font-semibold text-[#f4f1f7]">
@@ -80,25 +80,28 @@ export default function Profile({
                                     <InputError message={errors.email} />
                                 </div>
 
-                                {mustVerifyEmail && auth.user.email_verified_at === null && (
-                                    <div className="rounded-xl border border-[rgba(255,177,61,0.25)] bg-[rgba(255,177,61,0.08)] px-4 py-3">
-                                        <p className="text-[12.5px] text-[#ffb13d]">
-                                            Your email address is unverified.{' '}
-                                            <Link
-                                                href={send()}
-                                                as="button"
-                                                className="underline underline-offset-2 hover:text-[#f4f1f7]"
-                                            >
-                                                Resend verification email
-                                            </Link>
-                                        </p>
-                                        {status === 'verification-link-sent' && (
-                                            <p className="mt-1 text-[12px] text-[#2fd6a6]">
-                                                Verification link sent.
+                                {mustVerifyEmail &&
+                                    auth.user.email_verified_at === null && (
+                                        <div className="rounded-xl border border-[rgba(255,177,61,0.25)] bg-[rgba(255,177,61,0.08)] px-4 py-3">
+                                            <p className="text-[12.5px] text-[#ffb13d]">
+                                                Your email address is
+                                                unverified.{' '}
+                                                <Link
+                                                    href={send()}
+                                                    as="button"
+                                                    className="underline underline-offset-2 hover:text-[#f4f1f7]"
+                                                >
+                                                    Resend verification email
+                                                </Link>
                                             </p>
-                                        )}
-                                    </div>
-                                )}
+                                            {status ===
+                                                'verification-link-sent' && (
+                                                <p className="mt-1 text-[12px] text-[#2fd6a6]">
+                                                    Verification link sent.
+                                                </p>
+                                            )}
+                                        </div>
+                                    )}
 
                                 <div className="pt-2">
                                     <button
@@ -106,7 +109,9 @@ export default function Profile({
                                         disabled={processing}
                                         className="inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-5 py-2 text-[13px] font-semibold text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
                                     >
-                                        {processing ? 'Saving…' : 'Save changes'}
+                                        {processing
+                                            ? 'Saving…'
+                                            : 'Save changes'}
                                     </button>
                                 </div>
                             </>

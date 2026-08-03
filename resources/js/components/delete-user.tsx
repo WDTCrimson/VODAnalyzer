@@ -19,14 +19,15 @@ export default function DeleteUser() {
     return (
         <div className="rounded-[18px] border border-[rgba(251,44,77,0.2)] bg-[rgba(251,44,77,0.05)] p-6">
             <div className="mb-4">
-                <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#fb2c4d]">
+                <span className="font-mono text-[10.5px] font-medium tracking-[0.26em] text-[#fb2c4d] uppercase">
                     Danger zone
                 </span>
                 <h2 className="mt-1.5 text-[16px] font-semibold text-[#f4f1f7]">
                     Delete account
                 </h2>
                 <p className="mt-1 text-[13px] text-[#a8a2b6]">
-                    Permanently delete your account and all associated data. This cannot be undone.
+                    Permanently delete your account and all associated data.
+                    This cannot be undone.
                 </p>
             </div>
 
@@ -44,7 +45,8 @@ export default function DeleteUser() {
                         Delete your account?
                     </DialogTitle>
                     <DialogDescription className="text-[12.5px] text-[#a8a2b6]">
-                        All your data will be permanently removed. Enter your password to confirm.
+                        All your data will be permanently removed. Enter your
+                        password to confirm.
                     </DialogDescription>
 
                     <Form
@@ -62,7 +64,7 @@ export default function DeleteUser() {
                                         id="password"
                                         name="password"
                                         ref={passwordInput}
-                                        className="h-9 w-full rounded-xl border border-white/8 bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
+                                        className="h-9 w-full rounded-xl border border-white/8 bg-[#0c0b0f] px-3 text-[13px] text-[#f4f1f7] outline-none placeholder:text-[#6f6a80] focus:border-[rgba(251,44,77,0.32)]"
                                         placeholder="Your password"
                                         autoComplete="current-password"
                                     />
@@ -73,7 +75,9 @@ export default function DeleteUser() {
                                     <DialogClose asChild>
                                         <button
                                             type="button"
-                                            onClick={() => resetAndClearErrors()}
+                                            onClick={() =>
+                                                resetAndClearErrors()
+                                            }
                                             className="rounded-full border border-white/8 px-4 py-2 text-[13px] font-medium text-[#a8a2b6] hover:bg-white/4 hover:text-[#f4f1f7]"
                                         >
                                             Cancel
@@ -83,9 +87,11 @@ export default function DeleteUser() {
                                         type="submit"
                                         disabled={processing}
                                         data-test="confirm-delete-user-button"
-                                        className="inline-flex items-center rounded-full border border-[rgba(251,44,77,0.35)] bg-[rgba(251,44,77,0.12)] px-4 py-2 text-[13px] font-semibold text-[#fb2c4d] disabled:opacity-50 hover:bg-[rgba(251,44,77,0.22)]"
+                                        className="inline-flex items-center rounded-full border border-[rgba(251,44,77,0.35)] bg-[rgba(251,44,77,0.12)] px-4 py-2 text-[13px] font-semibold text-[#fb2c4d] hover:bg-[rgba(251,44,77,0.22)] disabled:opacity-50"
                                     >
-                                        {processing ? 'Deleting…' : 'Delete account'}
+                                        {processing
+                                            ? 'Deleting…'
+                                            : 'Delete account'}
                                     </button>
                                 </DialogFooter>
                             </>

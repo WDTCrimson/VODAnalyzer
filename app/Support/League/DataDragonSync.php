@@ -47,7 +47,7 @@ class DataDragonSync
             $counts['champions']++;
             $progress++;
             if ($onProgress !== null) {
-                $onProgress("Syncing champions…", $progress, $totalChampions);
+                $onProgress('Syncing champions…', $progress, $totalChampions);
             }
 
             $detail = $this->json("https://ddragon.leagueoflegends.com/cdn/{$version}/data/{$locale}/champion/{$champion['id']}.json")['data'][$champion['id']] ?? null;
@@ -75,7 +75,7 @@ class DataDragonSync
         }
 
         if ($onProgress !== null) {
-            $onProgress("Syncing champions…", $totalChampions, $totalChampions);
+            $onProgress('Syncing champions…', $totalChampions, $totalChampions);
         }
 
         $summonerSpells = $this->json("https://ddragon.leagueoflegends.com/cdn/{$version}/data/{$locale}/summoner.json")['data'] ?? [];
@@ -100,7 +100,7 @@ class DataDragonSync
             $counts['summoner_spells']++;
             $progress++;
             if ($onProgress !== null) {
-                $onProgress("Syncing summoner spells…", $progress, $totalSummonerSpells);
+                $onProgress('Syncing summoner spells…', $progress, $totalSummonerSpells);
             }
         }
 
@@ -127,7 +127,7 @@ class DataDragonSync
             $counts['items']++;
             $progress++;
             if ($onProgress !== null) {
-                $onProgress("Syncing items…", $progress, $totalItems);
+                $onProgress('Syncing items…', $progress, $totalItems);
             }
         }
 
@@ -155,7 +155,7 @@ class DataDragonSync
             $counts['maps']++;
             $progress++;
             if ($onProgress !== null) {
-                $onProgress("Syncing maps…", $progress, $totalMaps);
+                $onProgress('Syncing maps…', $progress, $totalMaps);
             }
         }
 

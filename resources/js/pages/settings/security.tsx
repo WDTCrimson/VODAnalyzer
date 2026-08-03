@@ -27,25 +27,35 @@ export default function Security(props: Props) {
             <div className="space-y-6">
                 <div className="rounded-[18px] border border-white/[0.08] bg-[#15131b] p-6">
                     <div className="mb-6">
-                        <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#fb2c4d]">
+                        <span className="font-mono text-[10.5px] font-medium tracking-[0.26em] text-[#fb2c4d] uppercase">
                             Security
                         </span>
                         <h2 className="mt-1.5 text-[16px] font-semibold text-[#f4f1f7]">
                             Change password
                         </h2>
                         <p className="mt-1 text-[13px] text-[#a8a2b6]">
-                            Use a long, random password to keep your account secure
+                            Use a long, random password to keep your account
+                            secure
                         </p>
                     </div>
 
                     <Form
                         {...SecurityController.update.form()}
                         options={{ preserveScroll: true }}
-                        resetOnError={['password', 'password_confirmation', 'current_password']}
+                        resetOnError={[
+                            'password',
+                            'password_confirmation',
+                            'current_password',
+                        ]}
                         resetOnSuccess
                         onError={(errors) => {
-                            if (errors.password) passwordInput.current?.focus();
-                            if (errors.current_password) currentPasswordInput.current?.focus();
+                            if (errors.password) {
+                                passwordInput.current?.focus();
+                            }
+
+                            if (errors.current_password) {
+                                currentPasswordInput.current?.focus();
+                            }
                         }}
                         className="space-y-4"
                     >
@@ -63,7 +73,9 @@ export default function Security(props: Props) {
                                         autoComplete="current-password"
                                         placeholder="Current password"
                                     />
-                                    <InputError message={errors.current_password} />
+                                    <InputError
+                                        message={errors.current_password}
+                                    />
                                 </div>
 
                                 <div className="grid gap-1.5">
@@ -94,7 +106,9 @@ export default function Security(props: Props) {
                                         placeholder="Confirm new password"
                                         passwordrules={props.passwordRules}
                                     />
-                                    <InputError message={errors.password_confirmation} />
+                                    <InputError
+                                        message={errors.password_confirmation}
+                                    />
                                 </div>
 
                                 <div className="pt-2">
@@ -103,7 +117,9 @@ export default function Security(props: Props) {
                                         disabled={processing}
                                         className="inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-[#ff4d68] to-[#e11d48] px-5 py-2 text-[13px] font-semibold text-white shadow-lg shadow-[#fb2c4d]/40 hover:from-[#ff5d75] hover:to-[#fb2c4d] disabled:opacity-50"
                                     >
-                                        {processing ? 'Saving…' : 'Update password'}
+                                        {processing
+                                            ? 'Saving…'
+                                            : 'Update password'}
                                     </button>
                                 </div>
                             </>

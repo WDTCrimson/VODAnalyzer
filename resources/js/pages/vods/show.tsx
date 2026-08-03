@@ -30,12 +30,12 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, PointerEvent } from 'react';
-import type { StrategyElement } from '@/components/strategy-canvas';
 import StrategyModal from '@/components/strategy-modal';
+import type { StrategyModalPayload } from '@/components/strategy-modal';
 import { cn } from '@/lib/utils';
 import type {
     AnnotationPayload,
-    GameAsset,
+    GameAssets,
     Student,
     TimestampItem,
     VodDetail,
@@ -44,11 +44,7 @@ import type {
 type Props = {
     vod: VodDetail;
     timestamps: TimestampItem[];
-    loLAssets: {
-        champions: GameAsset[];
-        summonerSpells: GameAsset[];
-        maps: GameAsset[];
-    };
+    gameAssets: GameAssets;
     students: Student[];
 };
 
@@ -261,7 +257,7 @@ function loadYouTubeApi() {
 export default function VodShow({
     vod,
     timestamps,
-    loLAssets,
+    gameAssets,
     students,
 }: Props) {
     const { auth } = usePage<{
@@ -1008,7 +1004,15 @@ export default function VodShow({
             youtubePlayerRef.current?.destroy();
             youtubePlayerRef.current = null;
         };
-    }, [vod.external_id, vod.metadata]);
+    }, [
+        isMuted,
+        playbackRate,
+        vod.duration_seconds,
+        vod.external_id,
+        vod.id,
+        vod.metadata,
+        volume,
+    ]);
 
     useEffect(() => {
         if (!vod.external_id) {
@@ -1080,7 +1084,7 @@ export default function VodShow({
     }, [laserStrokes.length, redrawCanvas]);
 
     const sortedAssets = useMemo(() => {
-        const maps = [...loLAssets.maps].sort((a, b) => {
+        const maps = [...gameAssets.maps].sort((a, b) => {
             const aId = Number(a.data?.mapId ?? 0);
             const bId = Number(b.data?.mapId ?? 0);
 
@@ -1096,11 +1100,11 @@ export default function VodShow({
         });
 
         return {
-            champions: loLAssets.champions,
-            summonerSpells: loLAssets.summonerSpells.slice(0, 16),
+            characters: gameAssets.characters,
+            auxiliary: gameAssets.auxiliary.slice(0, 16),
             maps,
         };
-    }, [loLAssets]);
+    }, [gameAssets]);
     const strategyMapImageUrl =
         sortedAssets.maps[0]?.image_url ?? defaultStrategyMapImageUrl;
 
@@ -1296,24 +1300,28 @@ export default function VodShow({
             if (event.code === 'Space') {
                 event.preventDefault();
                 togglePlayback();
+
                 return;
             }
 
             if (key === 'arrowleft') {
                 event.preventDefault();
                 skipBy(event.shiftKey ? -30 : -5);
+
                 return;
             }
 
             if (key === 'arrowright') {
                 event.preventDefault();
                 skipBy(event.shiftKey ? 30 : 5);
+
                 return;
             }
 
             if (key === 'f') {
                 event.preventDefault();
                 toggleFullscreen();
+
                 return;
             }
 
@@ -1377,7 +1385,7 @@ export default function VodShow({
             setActiveStroke([point]);
 
             if (isLive && isCoach && channelRef.current) {
-                activeStrokeIdRef.current = Date.now();
+                activeStrokeIdRef.current += 1;
                 channelRef.current.whisper('drawing.start', {
                     strokeId: activeStrokeIdRef.current,
                     tool: 'draw',
@@ -1392,7 +1400,7 @@ export default function VodShow({
             setActiveArrowStroke([point]);
 
             if (isLive && isCoach && channelRef.current) {
-                activeStrokeIdRef.current = Date.now();
+                activeStrokeIdRef.current += 1;
                 channelRef.current.whisper('drawing.start', {
                     strokeId: activeStrokeIdRef.current,
                     tool: 'arrow',
@@ -1404,7 +1412,8 @@ export default function VodShow({
         }
 
         if (tool === 'laser') {
-            const strokeId = Date.now();
+            activeStrokeIdRef.current += 1;
+            const strokeId = activeStrokeIdRef.current;
             activeLaserStrokeIdRef.current = strokeId;
             activeStrokeIdRef.current = strokeId;
 
@@ -1460,7 +1469,7 @@ export default function VodShow({
         }
 
         if (isLive && isCoach && channelRef.current) {
-            const now = Date.now();
+            const now = event.timeStamp;
 
             // Throttled cursor broadcast (100ms)
             if (now - lastCursorBroadcastRef.current > 100) {
@@ -1484,7 +1493,7 @@ export default function VodShow({
         }
     }
 
-    function pointerUp() {
+    function pointerUp(event: PointerEvent<HTMLCanvasElement>) {
         if (readOnly) {
             return;
         }
@@ -1498,7 +1507,7 @@ export default function VodShow({
         }
 
         if (activeLaserStrokeIdRef.current !== null) {
-            const releasedAt = performance.now();
+            const releasedAt = event.timeStamp;
             const strokeId = activeLaserStrokeIdRef.current;
 
             setLaserStrokes((strokes) =>
@@ -2868,6 +2877,8 @@ export default function VodShow({
                 open={showStrategyModal}
                 onClose={() => setShowStrategyModal(false)}
                 vodId={vod.id}
+                game={vod.game}
+                gameAssets={gameAssets}
                 timestampId={selectedTimestampId}
                 currentTime={currentTime}
                 existingAnnotationId={
@@ -2875,17 +2886,14 @@ export default function VodShow({
                         (a) => a.type === 'strategy',
                     )?.id ?? null
                 }
-                championAssets={sortedAssets.champions}
-                initialElements={
-                    selectedTimestamp?.annotations
-                        .filter((a) => a.type === 'strategy')
-                        .flatMap(
-                            (a) =>
-                                (a.payload as { elements?: StrategyElement[] })
-                                    .elements ?? [],
-                        ) ?? []
+                initialPayload={
+                    (selectedTimestamp?.annotations.find(
+                        (annotation) => annotation.type === 'strategy',
+                    )?.payload as unknown as
+                        | StrategyModalPayload
+                        | undefined) ?? null
                 }
-                mapImageUrl={strategyMapImageUrl}
+                leagueMapImageUrl={strategyMapImageUrl}
                 readOnly={readOnly}
             />
         </>

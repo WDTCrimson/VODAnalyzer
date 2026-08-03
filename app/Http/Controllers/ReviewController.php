@@ -63,10 +63,15 @@ class ReviewController extends Controller
                         'payload' => $annotation->payload,
                     ]),
                 ]),
-            'loLAssets' => [
-                'champions' => $this->assets('champion'),
-                'summonerSpells' => $this->assets('summoner_spell'),
-                'maps' => $this->assets('map'),
+            'gameAssets' => [
+                'characters' => $this->assets(
+                    $vod->game,
+                    $vod->game === Vod::GAME_VALORANT ? 'agent' : 'champion',
+                ),
+                'maps' => $this->assets($vod->game, 'map'),
+                'auxiliary' => $vod->game === Vod::GAME_LEAGUE_OF_LEGENDS
+                    ? $this->assets($vod->game, 'summoner_spell')
+                    : $this->assets($vod->game, 'ability'),
             ],
             'students' => $request->user()->isCoach()
                 ? $request->user()->students()->orderBy('name')->get(['id', 'name', 'email'])
@@ -89,11 +94,19 @@ class ReviewController extends Controller
         abort_unless($isOwner || $isMember || $isCoachOfOwner || $isStudentOfOwner, 403);
     }
 
-    private function assets(string $type): array
+    private function assets(string $game, string $type): array
     {
-        return GameAsset::where('game', 'league_of_legends')
+        $version = GameAsset::where('game', $game)
             ->where('type', $type)
-            ->latest('version')
+            ->max('version');
+
+        if ($version === null) {
+            return [];
+        }
+
+        return GameAsset::where('game', $game)
+            ->where('type', $type)
+            ->where('version', $version)
             ->orderBy('name')
             ->get()
             ->map(fn (GameAsset $asset) => [

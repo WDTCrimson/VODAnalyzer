@@ -4,7 +4,11 @@ import AppLogoIcon from '@/components/app-logo-icon';
 import { home } from '@/routes';
 import type { AuthLayoutProps } from '@/types';
 
-export default function AuthSimpleLayout({ children, title, description }: AuthLayoutProps) {
+export default function AuthSimpleLayout({
+    children,
+    title,
+    description,
+}: AuthLayoutProps) {
     return (
         <div className="flex min-h-svh bg-background">
             {/* Left branding panel */}
@@ -13,7 +17,10 @@ export default function AuthSimpleLayout({ children, title, description }: AuthL
                     <div className="absolute top-1/2 left-1/2 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#fb2c4d] opacity-[0.07] blur-[130px]" />
                 </div>
 
-                <Link href={home()} className="relative flex items-center gap-3 tracking-tight">
+                <Link
+                    href={home()}
+                    className="relative flex items-center gap-3 tracking-tight"
+                >
                     <span className="flex size-9 items-center justify-center rounded-md bg-gradient-to-br from-[#ff4d68] to-[#e11d48]">
                         <AppLogoIcon className="size-5 fill-white" />
                     </span>
@@ -27,11 +34,13 @@ export default function AuthSimpleLayout({ children, title, description }: AuthL
                         <Film className="size-3.5" />
                         Personal coaching review workspace
                     </p>
-                    <h2 className="font-display text-[30px] font-bold leading-tight text-foreground">
+                    <h2 className="font-display text-[30px] leading-tight font-bold text-foreground">
                         Review VODs like a coach, not a video folder.
                     </h2>
                     <p className="mt-4 text-[13.5px] leading-6 text-muted-foreground">
-                        Upload match footage, import YouTube VODs, mark timestamps, and keep your reviews organized in one place.
+                        Upload match footage, import YouTube VODs, mark
+                        timestamps, and keep your reviews organized in one
+                        place.
                     </p>
                 </div>
 
@@ -64,7 +73,9 @@ export default function AuthSimpleLayout({ children, title, description }: AuthL
                         <h1 className="font-display text-2xl font-bold text-foreground">
                             {title}
                         </h1>
-                        <p className="mt-1.5 text-sm text-muted-foreground">{description}</p>
+                        <p className="mt-1.5 text-sm text-muted-foreground">
+                            {description}
+                        </p>
                     </div>
 
                     <div className="rounded-xl border border-white/[0.08] bg-card p-6">

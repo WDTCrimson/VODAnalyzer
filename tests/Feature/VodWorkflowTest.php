@@ -2,6 +2,7 @@
 
 use App\Jobs\DownloadYouTubeVod;
 use App\Models\Annotation;
+use App\Models\GameAsset;
 use App\Models\Timestamp;
 use App\Models\User;
 use App\Models\Vod;
@@ -21,6 +22,7 @@ test('a user can create a player and upload a local vod record', function () {
     $response = $this->actingAs($user)->post('/vods', [
         'title' => 'Top lane review',
         'source_type' => Vod::SOURCE_LOCAL,
+        'game' => Vod::GAME_LEAGUE_OF_LEGENDS,
         'player_name' => 'Ari',
         'video' => UploadedFile::fake()->create('match.mp4', 1024, 'video/mp4'),
     ]);
@@ -42,6 +44,7 @@ test('a user can create an embed only youtube vod', function () {
     $response = $this->actingAs($user)->post('/vods', [
         'title' => 'YouTube review',
         'source_type' => Vod::SOURCE_YOUTUBE_EMBED,
+        'game' => Vod::GAME_LEAGUE_OF_LEGENDS,
         'youtube_url' => 'https://www.youtube.com/watch?v=abc123XYZ99&t=1m20s',
         'video' => null,
     ]);
@@ -61,6 +64,7 @@ test('youtube vod creation accepts common pasted video url variants', function (
     $this->actingAs($user)->post('/vods', [
         'title' => 'YouTube variant',
         'source_type' => Vod::SOURCE_YOUTUBE_EMBED,
+        'game' => Vod::GAME_LEAGUE_OF_LEGENDS,
         'youtube_url' => $url,
     ])->assertRedirect();
 
@@ -80,12 +84,14 @@ test('a youtube download vod queues an import job', function () {
     $this->actingAs($user)->post('/vods', [
         'title' => 'Downloaded YouTube review',
         'source_type' => Vod::SOURCE_YOUTUBE_DOWNLOAD,
+        'game' => Vod::GAME_VALORANT,
         'youtube_url' => 'https://youtu.be/abc123XYZ99',
     ]);
 
     $vod = Vod::first();
 
-    expect($vod->status)->toBe(Vod::STATUS_PROCESSING);
+    expect($vod->status)->toBe(Vod::STATUS_PROCESSING)
+        ->and($vod->game)->toBe(Vod::GAME_VALORANT);
     Queue::assertPushed(DownloadYouTubeVod::class, fn (DownloadYouTubeVod $job) => $job->vodId === $vod->id);
 });
 
@@ -95,9 +101,187 @@ test('invalid youtube vod urls return form validation', function () {
     $this->actingAs($user)->from('/vods')->post('/vods', [
         'title' => 'Bad YouTube review',
         'source_type' => Vod::SOURCE_YOUTUBE_EMBED,
+        'game' => Vod::GAME_LEAGUE_OF_LEGENDS,
         'youtube_url' => 'https://www.youtube.com/@some-channel',
     ])->assertRedirect('/vods')
         ->assertSessionHasErrors('youtube_url');
+});
+
+test('vod creation requires a supported game', function () {
+    $user = User::factory()->create();
+    $payload = [
+        'title' => 'Game validation',
+        'source_type' => Vod::SOURCE_YOUTUBE_EMBED,
+        'youtube_url' => 'https://youtu.be/abc123XYZ99',
+    ];
+
+    $this->actingAs($user)->post('/vods', $payload)
+        ->assertSessionHasErrors('game');
+
+    $this->actingAs($user)->post('/vods', [
+        ...$payload,
+        'game' => 'counter_strike_2',
+    ])->assertSessionHasErrors('game');
+
+    expect(Vod::count())->toBe(0);
+});
+
+test('league and valorant games persist for youtube embeds', function (string $game) {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->post('/vods', [
+        'title' => 'Selected game',
+        'source_type' => Vod::SOURCE_YOUTUBE_EMBED,
+        'game' => $game,
+        'youtube_url' => 'https://youtu.be/abc123XYZ99',
+    ])->assertRedirect();
+
+    expect(Vod::first()->game)->toBe($game);
+})->with([Vod::GAME_LEAGUE_OF_LEGENDS, Vod::GAME_VALORANT]);
+
+test('review data only includes assets for the vod game', function () {
+    $user = User::factory()->create();
+    $leagueAgent = GameAsset::create([
+        'game' => Vod::GAME_LEAGUE_OF_LEGENDS,
+        'type' => 'champion',
+        'version' => '1',
+        'external_id' => 'annie',
+        'slug' => 'annie',
+        'name' => 'Annie',
+    ]);
+    $valorantAgent = GameAsset::create([
+        'game' => Vod::GAME_VALORANT,
+        'type' => 'agent',
+        'version' => '1',
+        'external_id' => 'jett',
+        'slug' => 'jett',
+        'name' => 'Jett',
+    ]);
+    $valorantMap = GameAsset::create([
+        'game' => Vod::GAME_VALORANT,
+        'type' => 'map',
+        'version' => '1',
+        'external_id' => 'ascent',
+        'slug' => 'ascent',
+        'name' => 'Ascent',
+    ]);
+    $valorantAbility = GameAsset::create([
+        'game' => Vod::GAME_VALORANT,
+        'type' => 'ability',
+        'version' => '1',
+        'external_id' => 'jett:Ability1',
+        'slug' => 'jett-cloudburst',
+        'name' => 'Jett — Cloudburst',
+    ]);
+    $vod = Vod::create([
+        'user_id' => $user->id,
+        'title' => 'Valorant review',
+        'game' => Vod::GAME_VALORANT,
+        'source_type' => Vod::SOURCE_YOUTUBE_EMBED,
+        'status' => Vod::STATUS_READY,
+        'external_id' => 'abc123XYZ99',
+    ]);
+
+    $this->actingAs($user)->get(route('vods.show', $vod))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('gameAssets.characters.0.id', $valorantAgent->id)
+            ->where('gameAssets.maps.0.id', $valorantMap->id)
+            ->where('gameAssets.auxiliary.0.id', $valorantAbility->id)
+            ->missing('loLAssets')
+            ->where('gameAssets.characters', fn ($assets) => collect($assets)->doesntContain('id', $leagueAgent->id))
+        );
+});
+
+test('strategy payloads are constrained to the vod game and valorant assets', function () {
+    $user = User::factory()->create();
+    $map = GameAsset::create([
+        'game' => Vod::GAME_VALORANT,
+        'type' => 'map',
+        'version' => '1',
+        'external_id' => 'ascent',
+        'slug' => 'ascent',
+        'name' => 'Ascent',
+    ]);
+    $agent = GameAsset::create([
+        'game' => Vod::GAME_VALORANT,
+        'type' => 'agent',
+        'version' => '1',
+        'external_id' => 'jett',
+        'slug' => 'jett',
+        'name' => 'Jett',
+    ]);
+    $ability = GameAsset::create([
+        'game' => Vod::GAME_VALORANT,
+        'type' => 'ability',
+        'version' => '1',
+        'external_id' => 'jett:Ability1',
+        'slug' => 'jett-cloudburst',
+        'name' => 'Jett — Cloudburst',
+    ]);
+    $valorantVod = Vod::create([
+        'user_id' => $user->id,
+        'title' => 'Valorant',
+        'game' => Vod::GAME_VALORANT,
+        'source_type' => Vod::SOURCE_YOUTUBE_EMBED,
+        'status' => Vod::STATUS_READY,
+    ]);
+    $leagueVod = Vod::create([
+        'user_id' => $user->id,
+        'title' => 'League',
+        'game' => Vod::GAME_LEAGUE_OF_LEGENDS,
+        'source_type' => Vod::SOURCE_YOUTUBE_EMBED,
+        'status' => Vod::STATUS_READY,
+    ]);
+    $payload = [
+        'renderer' => 'valorant-2d',
+        'schemaVersion' => 1,
+        'game' => Vod::GAME_VALORANT,
+        'mapAssetId' => $map->id,
+        'mapRotation' => 90,
+        'camera' => ['position' => [25, 40, 25], 'target' => [0, 0, 0], 'zoom' => 30],
+        'elements' => [
+            [
+                'type' => 'icon',
+                'id' => 'agent-1',
+                'assetId' => $agent->id,
+                'x' => 0.5,
+                'y' => 0.5,
+                'team' => 'red',
+                'imageUrl' => '',
+            ],
+            [
+                'type' => 'ability',
+                'id' => 'ability-1',
+                'assetId' => $ability->id,
+                'x' => 0.6,
+                'y' => 0.5,
+                'imageUrl' => '',
+                'shape' => 'directional-rectangle',
+                'rotation' => 35,
+                'widthMeters' => 18,
+                'lengthMeters' => 38,
+                'pivot' => 'start',
+            ],
+        ],
+    ];
+
+    $this->actingAs($user)->post(route('vods.strategy.store', $valorantVod), [
+        'time_seconds' => 15,
+        'payload' => $payload,
+    ])->assertRedirect();
+
+    expect(Annotation::first()->payload)->toMatchArray($payload);
+
+    $this->actingAs($user)->post(route('vods.strategy.store', $leagueVod), [
+        'time_seconds' => 15,
+        'payload' => $payload,
+    ])->assertSessionHasErrors('payload');
+
+    $this->actingAs($user)->post(route('vods.strategy.store', $valorantVod), [
+        'time_seconds' => 15,
+        'payload' => [...$payload, 'mapAssetId' => 999999],
+    ])->assertSessionHasErrors('payload');
 });
 
 test('timestamps and annotations are scoped to the owner vod', function () {

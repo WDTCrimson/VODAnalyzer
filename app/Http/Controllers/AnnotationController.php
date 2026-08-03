@@ -5,13 +5,17 @@ namespace App\Http\Controllers;
 use App\Models\Annotation;
 use App\Models\Timestamp;
 use App\Models\Vod;
+use App\Support\Strategy\StrategyPayloadValidator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class AnnotationController extends Controller
 {
-    public function store(Request $request, Vod $vod): RedirectResponse
-    {
+    public function store(
+        Request $request,
+        Vod $vod,
+        StrategyPayloadValidator $strategyPayloadValidator,
+    ): RedirectResponse {
         $this->authorizeOwner($request, $vod);
 
         $validated = $request->validate([
@@ -25,6 +29,10 @@ class AnnotationController extends Controller
             abort_unless(Timestamp::whereKey($validated['timestamp_id'])->where('vod_id', $vod->id)->exists(), 404);
         }
 
+        if (($validated['type'] ?? 'drawing') === 'strategy') {
+            $strategyPayloadValidator->validate($vod, $validated['payload']);
+        }
+
         $vod->annotations()->create([
             ...$validated,
             'user_id' => $request->user()->id,
@@ -34,8 +42,12 @@ class AnnotationController extends Controller
         return back();
     }
 
-    public function update(Request $request, Vod $vod, Annotation $annotation): RedirectResponse
-    {
+    public function update(
+        Request $request,
+        Vod $vod,
+        Annotation $annotation,
+        StrategyPayloadValidator $strategyPayloadValidator,
+    ): RedirectResponse {
         $this->authorizeOwner($request, $vod);
         abort_unless($annotation->vod_id === $vod->id, 404);
 
@@ -43,6 +55,10 @@ class AnnotationController extends Controller
             'payload' => ['required', 'array'],
             'frame_time_seconds' => ['nullable', 'numeric', 'min:0'],
         ]);
+
+        if ($annotation->type === 'strategy') {
+            $strategyPayloadValidator->validate($vod, $validated['payload']);
+        }
 
         $annotation->update($validated);
 

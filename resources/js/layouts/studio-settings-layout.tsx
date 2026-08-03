@@ -15,13 +15,13 @@ export default function StudioSettingsLayout({ children }: PropsWithChildren) {
     const { isCurrentOrParentUrl } = useCurrentUrl();
 
     return (
-        <div className="relative z-[1] flex-1 min-h-0 overflow-auto">
+        <div className="relative z-[1] min-h-0 flex-1 overflow-auto">
             <div className="mx-auto max-w-5xl p-7">
                 <div className="mb-8">
-                    <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.26em] text-[#fb2c4d]">
+                    <span className="font-mono text-[10.5px] font-medium tracking-[0.26em] text-[#fb2c4d] uppercase">
                         Account
                     </span>
-                    <h1 className="mt-2 font-display text-[32px] font-bold leading-none text-[#f4f1f7]">
+                    <h1 className="mt-2 font-display text-[32px] leading-none font-bold text-[#f4f1f7]">
                         Settings
                     </h1>
                     <p className="mt-2 text-[13.5px] text-[#a8a2b6]">
@@ -48,9 +48,7 @@ export default function StudioSettingsLayout({ children }: PropsWithChildren) {
                         </nav>
                     </aside>
 
-                    <div className="flex-1 max-w-xl">
-                        {children}
-                    </div>
+                    <div className="max-w-xl flex-1">{children}</div>
                 </div>
             </div>
         </div>

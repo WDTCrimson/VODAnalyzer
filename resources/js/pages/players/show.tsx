@@ -204,7 +204,9 @@ export default function PlayerShow({
                             </h1>
                             {(player.handle || player.primary_game) && (
                                 <p className="mt-1 text-[12.5px] text-[#a8a2b6]">
-                                    {player.handle ? `@${player.handle} · ` : ''}
+                                    {player.handle
+                                        ? `@${player.handle} · `
+                                        : ''}
                                     {player.primary_game ?? 'league_of_legends'}
                                 </p>
                             )}
@@ -212,77 +214,149 @@ export default function PlayerShow({
                         <div className="ml-auto flex gap-3">
                             <Stat label="VODs" value={player.vods_count ?? 0} />
                             <Stat label="Notes" value={totalTimestamps} />
-                            <Stat label="Sessions" value={player.review_sessions_count ?? 0} />
+                            <Stat
+                                label="Sessions"
+                                value={player.review_sessions_count ?? 0}
+                            />
                         </div>
                     </div>
                 </div>
 
                 {/* Two independently-scrolling columns */}
-                <div className="min-h-0 flex-1 grid grid-cols-[1fr_360px]">
+                <div className="grid min-h-0 flex-1 grid-cols-[1fr_360px]">
                     {/* Left: editing forms */}
-                    <div className="overflow-y-auto border-r border-white/6 p-7 space-y-5">
+                    <div className="space-y-5 overflow-y-auto border-r border-white/6 p-7">
                         <form
                             onSubmit={submitProfile}
                             className="grid gap-6 rounded-[18px] border border-white/8 bg-surface p-6"
                         >
                             <div className="grid grid-cols-3 gap-4">
-                                <Field label="Name" error={profileForm.errors.name}>
+                                <Field
+                                    label="Name"
+                                    error={profileForm.errors.name}
+                                >
                                     <input
                                         type="text"
                                         value={profileForm.data.name}
-                                        onChange={(e) => profileForm.setData('name', e.target.value)}
+                                        onChange={(e) =>
+                                            profileForm.setData(
+                                                'name',
+                                                e.target.value,
+                                            )
+                                        }
                                         className={inputClass}
                                     />
                                 </Field>
-                                <Field label="Handle" error={profileForm.errors.handle}>
+                                <Field
+                                    label="Handle"
+                                    error={profileForm.errors.handle}
+                                >
                                     <input
                                         type="text"
                                         value={profileForm.data.handle}
-                                        onChange={(e) => profileForm.setData('handle', e.target.value)}
+                                        onChange={(e) =>
+                                            profileForm.setData(
+                                                'handle',
+                                                e.target.value,
+                                            )
+                                        }
                                         className={inputClass}
                                     />
                                 </Field>
-                                <Field label="Primary game" error={profileForm.errors.primary_game}>
+                                <Field
+                                    label="Primary game"
+                                    error={profileForm.errors.primary_game}
+                                >
                                     <input
                                         type="text"
                                         value={profileForm.data.primary_game}
-                                        onChange={(e) => profileForm.setData('primary_game', e.target.value)}
+                                        onChange={(e) =>
+                                            profileForm.setData(
+                                                'primary_game',
+                                                e.target
+                                                    .value as typeof profileForm.data.primary_game,
+                                            )
+                                        }
                                         className={inputClass}
                                     />
                                 </Field>
                             </div>
 
                             <div className="grid grid-cols-2 gap-5">
-                                <ProfilePanel icon={<Sparkles className="size-4" />} title="Strengths">
+                                <ProfilePanel
+                                    icon={<Sparkles className="size-4" />}
+                                    title="Strengths"
+                                >
                                     <textarea
                                         value={profileForm.data.strengths}
-                                        onChange={(e) => profileForm.setData('strengths', e.target.value)}
+                                        onChange={(e) =>
+                                            profileForm.setData(
+                                                'strengths',
+                                                e.target.value,
+                                            )
+                                        }
                                         className={textareaClass}
                                     />
                                 </ProfilePanel>
-                                <ProfilePanel icon={<Target className="size-4" />} title="Weaknesses">
+                                <ProfilePanel
+                                    icon={<Target className="size-4" />}
+                                    title="Weaknesses"
+                                >
                                     <textarea
                                         value={profileForm.data.weaknesses}
-                                        onChange={(e) => profileForm.setData('weaknesses', e.target.value)}
+                                        onChange={(e) =>
+                                            profileForm.setData(
+                                                'weaknesses',
+                                                e.target.value,
+                                            )
+                                        }
                                         className={textareaClass}
                                     />
                                 </ProfilePanel>
                             </div>
 
-                            <ProfilePanel icon={<CheckCircle2 className="size-4" />} title="Improve">
-                                <ImprovementEditor items={improvementItems} onChange={setImprovementItems} />
+                            <ProfilePanel
+                                icon={<CheckCircle2 className="size-4" />}
+                                title="Improve"
+                            >
+                                <ImprovementEditor
+                                    items={improvementItems}
+                                    onChange={setImprovementItems}
+                                />
                             </ProfilePanel>
-                            <ProfilePanel icon={<Zap className="size-4" />} title="Champion Pool">
-                                <PoolEditor items={championPool} onChange={setChampionPool} placeholder="Champion" />
+                            <ProfilePanel
+                                icon={<Zap className="size-4" />}
+                                title="Champion Pool"
+                            >
+                                <PoolEditor
+                                    items={championPool}
+                                    onChange={setChampionPool}
+                                    placeholder="Champion"
+                                />
                             </ProfilePanel>
-                            <ProfilePanel icon={<Gamepad2 className="size-4" />} title="Map Pool">
-                                <PoolEditor items={mapPool} onChange={setMapPool} placeholder="Map" />
+                            <ProfilePanel
+                                icon={<Gamepad2 className="size-4" />}
+                                title="Map Pool"
+                            >
+                                <PoolEditor
+                                    items={mapPool}
+                                    onChange={setMapPool}
+                                    placeholder="Map"
+                                />
                             </ProfilePanel>
 
-                            <ProfilePanel icon={<NotebookPen className="size-4" />} title="Profile Notes">
+                            <ProfilePanel
+                                icon={<NotebookPen className="size-4" />}
+                                title="Profile Notes"
+                            >
                                 <textarea
                                     value={profileForm.data.notes}
-                                    onChange={(e) => profileForm.setData('notes', e.target.value)}
+                                    onChange={(e) =>
+                                        profileForm.setData(
+                                            'notes',
+                                            e.target.value,
+                                        )
+                                    }
                                     className="min-h-24 w-full rounded-xl border border-white/8 bg-[#0c0b0f] px-3 py-2 text-[13px] text-[#f4f1f7] outline-none focus:border-crimson-line"
                                 />
                             </ProfilePanel>
@@ -293,7 +367,9 @@ export default function PlayerShow({
                                 className="ml-auto inline-flex items-center gap-2 rounded-full bg-linear-to-br from-[#ff4d68] to-crimson px-4 py-2.5 text-[13px] font-semibold text-white shadow-lg shadow-crimson/40 disabled:opacity-50"
                             >
                                 <Save className="size-4" />
-                                {profileForm.processing ? 'Saving...' : 'Save profile'}
+                                {profileForm.processing
+                                    ? 'Saving...'
+                                    : 'Save profile'}
                             </button>
                         </form>
 
@@ -309,18 +385,27 @@ export default function PlayerShow({
                                 <input
                                     type="date"
                                     value={noteForm.data.note_date}
-                                    onChange={(e) => noteForm.setData('note_date', e.target.value)}
+                                    onChange={(e) =>
+                                        noteForm.setData(
+                                            'note_date',
+                                            e.target.value,
+                                        )
+                                    }
                                     className="ml-auto h-9 rounded-xl border border-white/8 bg-[#0c0b0f] px-3 font-mono text-[12px] text-[#f4f1f7] outline-none focus:border-crimson-line"
                                 />
                             </div>
                             <textarea
                                 value={noteForm.data.body}
-                                onChange={(e) => noteForm.setData('body', e.target.value)}
+                                onChange={(e) =>
+                                    noteForm.setData('body', e.target.value)
+                                }
                                 placeholder="Write your coaching observation…"
                                 className="min-h-28 rounded-xl border border-white/8 bg-[#0c0b0f] px-3 py-2.5 text-[13px] leading-relaxed text-[#f4f1f7] placeholder-[#6f6a80] outline-none focus:border-crimson-line"
                             />
                             {noteForm.errors.body && (
-                                <span className="text-[12px] text-crimson">{noteForm.errors.body}</span>
+                                <span className="text-[12px] text-crimson">
+                                    {noteForm.errors.body}
+                                </span>
                             )}
                             <button
                                 type="submit"
@@ -334,22 +419,33 @@ export default function PlayerShow({
                     </div>
 
                     {/* Right: read-only panels */}
-                    <div className="overflow-y-auto p-5 space-y-4">
-                        <SidePanel icon={<BarChart2 className="size-4" />} title="Review Activity">
+                    <div className="space-y-4 overflow-y-auto p-5">
+                        <SidePanel
+                            icon={<BarChart2 className="size-4" />}
+                            title="Review Activity"
+                        >
                             <ActivityChart data={activityByMonth} />
                         </SidePanel>
-                        <SidePanel icon={<TrendingUp className="size-4" />} title="Feedback Trends">
+                        <SidePanel
+                            icon={<TrendingUp className="size-4" />}
+                            title="Feedback Trends"
+                        >
                             {tagCounts.length > 0 ? (
                                 <div className="grid gap-2.5">
                                     {tagCounts.map((tag) => (
-                                        <div key={tag.tag} className="flex items-center gap-2">
+                                        <div
+                                            key={tag.tag}
+                                            className="flex items-center gap-2"
+                                        >
                                             <span className="w-24 truncate text-[12.5px] text-[#a8a2b6]">
                                                 {tag.tag}
                                             </span>
                                             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/8">
                                                 <div
                                                     className="h-full rounded-full bg-crimson"
-                                                    style={{ width: `${Math.min(100, tag.count * 18)}%` }}
+                                                    style={{
+                                                        width: `${Math.min(100, tag.count * 18)}%`,
+                                                    }}
                                                 />
                                             </div>
                                             <span className="w-6 text-right font-mono text-[11px] text-[#f4f1f7]">
@@ -363,7 +459,10 @@ export default function PlayerShow({
                             )}
                         </SidePanel>
 
-                        <SidePanel icon={<Play className="size-4" />} title="Recent VODs">
+                        <SidePanel
+                            icon={<Play className="size-4" />}
+                            title="Recent VODs"
+                        >
                             <div className="grid gap-2">
                                 {vods.map((vod) => (
                                     <Link
@@ -377,15 +476,22 @@ export default function PlayerShow({
                                         <div className="mt-1.5 flex items-center gap-2 text-[11.5px] text-[#a8a2b6]">
                                             <span>{vod.status}</span>
                                             <span>·</span>
-                                            <span>{vod.timestamps_count} notes</span>
+                                            <span>
+                                                {vod.timestamps_count} notes
+                                            </span>
                                         </div>
                                     </Link>
                                 ))}
-                                {vods.length === 0 && <EmptyLine text="No VODs attached yet." />}
+                                {vods.length === 0 && (
+                                    <EmptyLine text="No VODs attached yet." />
+                                )}
                             </div>
                         </SidePanel>
 
-                        <SidePanel icon={<NotebookPen className="size-4" />} title="Coach Notes">
+                        <SidePanel
+                            icon={<NotebookPen className="size-4" />}
+                            title="Coach Notes"
+                        >
                             <div className="grid gap-2">
                                 {coachNotes.map((note) => (
                                     <div
@@ -395,10 +501,14 @@ export default function PlayerShow({
                                         <span className="absolute top-4 left-0 h-2 w-2 -translate-x-1/2 rounded-full bg-crimson" />
                                         <div className="mb-2 flex items-center gap-2">
                                             <span className="rounded-full bg-crimson-bg px-2 py-0.5 font-mono text-[11px] text-crimson">
-                                                {formatDate(note.note_date ?? note.created_at)}
+                                                {formatDate(
+                                                    note.note_date ??
+                                                        note.created_at,
+                                                )}
                                             </span>
                                             <span className="text-[10.5px] text-[#6f6a80]">
-                                                saved {formatDate(note.created_at)}
+                                                saved{' '}
+                                                {formatDate(note.created_at)}
                                             </span>
                                         </div>
                                         <p className="text-[12.5px] leading-relaxed whitespace-pre-wrap text-[#dcd9e6]">
@@ -406,11 +516,16 @@ export default function PlayerShow({
                                         </p>
                                     </div>
                                 ))}
-                                {coachNotes.length === 0 && <EmptyLine text="No dated notes yet." />}
+                                {coachNotes.length === 0 && (
+                                    <EmptyLine text="No dated notes yet." />
+                                )}
                             </div>
                         </SidePanel>
 
-                        <SidePanel icon={<Clock className="size-4" />} title="Recent Feedback">
+                        <SidePanel
+                            icon={<Clock className="size-4" />}
+                            title="Recent Feedback"
+                        >
                             <div className="grid gap-2">
                                 {recentTimestamps.map((timestamp) => (
                                     <div
@@ -421,11 +536,14 @@ export default function PlayerShow({
                                             {timestamp.label}
                                         </div>
                                         <div className="mt-1 text-[11.5px] text-[#a8a2b6]">
-                                            {timestamp.vod?.title ?? 'VOD'} · {formatTime(timestamp.time_seconds)}
+                                            {timestamp.vod?.title ?? 'VOD'} ·{' '}
+                                            {formatTime(timestamp.time_seconds)}
                                         </div>
                                     </div>
                                 ))}
-                                {recentTimestamps.length === 0 && <EmptyLine text="No timestamp feedback yet." />}
+                                {recentTimestamps.length === 0 && (
+                                    <EmptyLine text="No timestamp feedback yet." />
+                                )}
                             </div>
                         </SidePanel>
                     </div>
@@ -469,9 +587,7 @@ function Field({
                 {label}
             </span>
             {children}
-            {error && (
-                <span className="text-[12px] text-crimson">{error}</span>
-            )}
+            {error && <span className="text-[12px] text-crimson">{error}</span>}
         </label>
     );
 }
@@ -557,26 +673,26 @@ const COMFORT_LEVELS = [
 
 function getComfortLevel(proficiency: number) {
     if (proficiency >= 5) {
-return COMFORT_LEVELS[0];
-} // Z
+        return COMFORT_LEVELS[0];
+    } // Z
 
     if (proficiency >= 4) {
-return COMFORT_LEVELS[1];
-} // S
+        return COMFORT_LEVELS[1];
+    } // S
 
     if (proficiency >= 3) {
-return COMFORT_LEVELS[2];
-} // A
+        return COMFORT_LEVELS[2];
+    } // A
 
     if (proficiency >= 2) {
-return COMFORT_LEVELS[3];
-} // B
+        return COMFORT_LEVELS[3];
+    } // B
 
     if (proficiency >= 1) {
-return COMFORT_LEVELS[4];
-} // C
+        return COMFORT_LEVELS[4];
+    } // C
 
-    return COMFORT_LEVELS[5];                       // D
+    return COMFORT_LEVELS[5]; // D
 }
 
 function ImprovementEditor({
@@ -589,7 +705,11 @@ function ImprovementEditor({
     const visibleItems = items.length > 0 ? items : [blankImprovement()];
 
     function updateItem(index: number, patch: Partial<ImprovementItem>) {
-        onChange(visibleItems.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+        onChange(
+            visibleItems.map((item, i) =>
+                i === index ? { ...item, ...patch } : item,
+            ),
+        );
     }
 
     function removeItem(index: number) {
@@ -605,18 +725,29 @@ function ImprovementEditor({
     return (
         <div>
             <div className="mb-1.5 grid grid-cols-[1fr_172px_100px_24px] items-center gap-3 px-3">
-                <span className="text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#6f6a80]">Skill / habit</span>
-                <span className="text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#6f6a80]">Progress</span>
-                <span className="text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#6f6a80]">Status</span>
+                <span className="text-[10.5px] font-medium tracking-[0.12em] text-[#6f6a80] uppercase">
+                    Skill / habit
+                </span>
+                <span className="text-[10.5px] font-medium tracking-[0.12em] text-[#6f6a80] uppercase">
+                    Progress
+                </span>
+                <span className="text-[10.5px] font-medium tracking-[0.12em] text-[#6f6a80] uppercase">
+                    Status
+                </span>
                 <span />
             </div>
-            <div className="overflow-hidden rounded-xl border border-white/8 divide-y divide-white/5">
+            <div className="divide-y divide-white/5 overflow-hidden rounded-xl border border-white/8">
                 {visibleItems.map((item, index) => (
-                    <div key={index} className="group grid grid-cols-[1fr_172px_100px_24px] items-center gap-3 bg-[#0c0b0f] px-3 py-2.5 hover:bg-[#111018]">
+                    <div
+                        key={index}
+                        className="group grid grid-cols-[1fr_172px_100px_24px] items-center gap-3 bg-[#0c0b0f] px-3 py-2.5 hover:bg-[#111018]"
+                    >
                         <input
                             type="text"
                             value={item.title}
-                            onChange={(e) => updateItem(index, { title: e.target.value })}
+                            onChange={(e) =>
+                                updateItem(index, { title: e.target.value })
+                            }
                             className="min-w-0 bg-transparent text-[13px] text-[#f4f1f7] outline-none placeholder:text-[#4a4558]"
                             placeholder="Skill or habit"
                         />
@@ -627,7 +758,11 @@ function ImprovementEditor({
                                 max={100}
                                 step={5}
                                 value={item.progress}
-                                onChange={(e) => updateItem(index, { progress: Number(e.target.value) })}
+                                onChange={(e) =>
+                                    updateItem(index, {
+                                        progress: Number(e.target.value),
+                                    })
+                                }
                                 className="min-w-0 flex-1 accent-crimson"
                             />
                             <span className="w-9 shrink-0 text-right font-mono text-[11px] text-[#6f6a80]">
@@ -636,7 +771,12 @@ function ImprovementEditor({
                         </div>
                         <select
                             value={item.status}
-                            onChange={(e) => updateItem(index, { status: e.target.value as ImprovementItem['status'] })}
+                            onChange={(e) =>
+                                updateItem(index, {
+                                    status: e.target
+                                        .value as ImprovementItem['status'],
+                                })
+                            }
                             className={`bg-transparent text-[12px] font-medium outline-none ${statusColors[item.status]}`}
                         >
                             <option value="todo">To do</option>
@@ -656,7 +796,7 @@ function ImprovementEditor({
             <button
                 type="button"
                 onClick={() => onChange([...visibleItems, blankImprovement()])}
-                className="mt-2 w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/8 py-2 text-[12px] font-medium text-[#6f6a80] hover:border-white/20 hover:text-[#a8a2b6]"
+                className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/8 py-2 text-[12px] font-medium text-[#6f6a80] hover:border-white/20 hover:text-[#a8a2b6]"
             >
                 <Plus className="size-3.5" />
                 Add item
@@ -677,7 +817,11 @@ function PoolEditor({
     const visibleItems = items.length > 0 ? items : [blankPoolItem()];
 
     function updateItem(index: number, patch: Partial<PoolItem>) {
-        onChange(visibleItems.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+        onChange(
+            visibleItems.map((item, i) =>
+                i === index ? { ...item, ...patch } : item,
+            ),
+        );
     }
 
     function removeItem(index: number) {
@@ -687,32 +831,46 @@ function PoolEditor({
     return (
         <div>
             <div className="mb-1.5 flex items-center gap-3 px-3">
-                <span className="flex-1 text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#6f6a80]">{placeholder}</span>
-                <span className="text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#6f6a80]">Comfort level</span>
+                <span className="flex-1 text-[10.5px] font-medium tracking-[0.12em] text-[#6f6a80] uppercase">
+                    {placeholder}
+                </span>
+                <span className="text-[10.5px] font-medium tracking-[0.12em] text-[#6f6a80] uppercase">
+                    Comfort level
+                </span>
                 <span className="w-6" />
             </div>
-            <div className="overflow-hidden rounded-xl border border-white/8 divide-y divide-white/5">
+            <div className="divide-y divide-white/5 overflow-hidden rounded-xl border border-white/8">
                 {visibleItems.map((item, index) => {
                     const current = getComfortLevel(item.proficiency);
 
                     return (
-                        <div key={index} className="group flex items-center gap-3 bg-[#0c0b0f] px-3 py-3 hover:bg-[#111018]">
+                        <div
+                            key={index}
+                            className="group flex items-center gap-3 bg-[#0c0b0f] px-3 py-3 hover:bg-[#111018]"
+                        >
                             <input
                                 type="text"
                                 value={item.name}
-                                onChange={(e) => updateItem(index, { name: e.target.value })}
+                                onChange={(e) =>
+                                    updateItem(index, { name: e.target.value })
+                                }
                                 className="flex-1 bg-transparent text-[13px] text-[#f4f1f7] outline-none placeholder:text-[#4a4558]"
                                 placeholder={placeholder}
                             />
                             <div className="flex items-center gap-1">
                                 {COMFORT_LEVELS.map((lvl) => {
-                                    const isActive = current.label === lvl.label;
+                                    const isActive =
+                                        current.label === lvl.label;
 
                                     return (
                                         <button
                                             key={lvl.label}
                                             type="button"
-                                            onClick={() => updateItem(index, { proficiency: lvl.set })}
+                                            onClick={() =>
+                                                updateItem(index, {
+                                                    proficiency: lvl.set,
+                                                })
+                                            }
                                             className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-all ${
                                                 isActive
                                                     ? `${lvl.textClass} ${lvl.bgClass}`
@@ -738,7 +896,7 @@ function PoolEditor({
             <button
                 type="button"
                 onClick={() => onChange([...visibleItems, blankPoolItem()])}
-                className="mt-2 w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/8 py-2 text-[12px] font-medium text-[#6f6a80] hover:border-white/20 hover:text-[#a8a2b6]"
+                className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/8 py-2 text-[12px] font-medium text-[#6f6a80] hover:border-white/20 hover:text-[#a8a2b6]"
             >
                 <Plus className="size-3.5" />
                 Add {placeholder.toLowerCase()}
@@ -772,23 +930,41 @@ function ActivityChart({ data }: { data: ActivityMonth[] }) {
                 {data.map(({ month, timestamps, vods }) => {
                     const tsH = Math.round((timestamps / maxVal) * 48);
                     const vodH = Math.round((vods / maxVal) * 48);
-                    const label = new Date(month + '-15').toLocaleDateString('en-US', { month: 'short' });
+                    const label = new Date(month + '-15').toLocaleDateString(
+                        'en-US',
+                        { month: 'short' },
+                    );
 
                     return (
-                        <div key={month} className="flex flex-1 flex-col items-center gap-1.5">
+                        <div
+                            key={month}
+                            className="flex flex-1 flex-col items-center gap-1.5"
+                        >
                             <div className="flex h-12 items-end gap-0.5">
                                 <div
                                     title={`${timestamps} note${timestamps !== 1 ? 's' : ''}`}
                                     className="w-3 rounded-t-[3px] bg-crimson/70 transition-all"
-                                    style={{ height: Math.max(tsH, timestamps > 0 ? 3 : 0) }}
+                                    style={{
+                                        height: Math.max(
+                                            tsH,
+                                            timestamps > 0 ? 3 : 0,
+                                        ),
+                                    }}
                                 />
                                 <div
                                     title={`${vods} VOD${vods !== 1 ? 's' : ''}`}
                                     className="w-3 rounded-t-[3px] bg-sky-400/50 transition-all"
-                                    style={{ height: Math.max(vodH, vods > 0 ? 3 : 0) }}
+                                    style={{
+                                        height: Math.max(
+                                            vodH,
+                                            vods > 0 ? 3 : 0,
+                                        ),
+                                    }}
                                 />
                             </div>
-                            <span className="text-[9.5px] text-[#6f6a80]">{label}</span>
+                            <span className="text-[9.5px] text-[#6f6a80]">
+                                {label}
+                            </span>
                         </div>
                     );
                 })}

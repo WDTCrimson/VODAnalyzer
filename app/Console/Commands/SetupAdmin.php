@@ -53,18 +53,18 @@ class SetupAdmin extends Command
 
         $this->info('Admin user created successfully.');
         $this->newLine();
-        $this->info('Name:     ' . $user->name);
-        $this->info('Email:    ' . $user->email);
+        $this->info('Name:     '.$user->name);
+        $this->info('Email:    '.$user->email);
 
         if ($generated) {
             $this->newLine();
             $this->warn('A random password was generated because none was provided.');
             $this->warn('Set ADMIN_PASSWORD in your .env file or pass --password to fix this.');
-            $this->info('Password: ' . $password);
+            $this->info('Password: '.$password);
         }
 
         $this->newLine();
-        $this->info('You can now log in at ' . url('/login'));
+        $this->info('You can now log in at '.url('/login'));
 
         return self::SUCCESS;
     }

@@ -29,17 +29,49 @@ type Tab = {
 };
 
 const tabs: Tab[] = [
-    { id: 'dashboard', icon: <LayoutGrid className="size-4" />, label: 'Dashboard', href: '/dashboard' },
-    { id: 'library', icon: <Film className="size-4" />, label: 'Library', href: '/vods' },
-    { id: 'players', icon: <Users className="size-4" />, label: 'Players', href: '/players' },
-    { id: 'sessions', icon: <Calendar className="size-4" />, label: 'Sessions', href: '/sessions' },
+    {
+        id: 'dashboard',
+        icon: <LayoutGrid className="size-4" />,
+        label: 'Dashboard',
+        href: '/dashboard',
+    },
+    {
+        id: 'library',
+        icon: <Film className="size-4" />,
+        label: 'Library',
+        href: '/vods',
+    },
+    {
+        id: 'players',
+        icon: <Users className="size-4" />,
+        label: 'Players',
+        href: '/players',
+    },
+    {
+        id: 'sessions',
+        icon: <Calendar className="size-4" />,
+        label: 'Sessions',
+        href: '/sessions',
+    },
 ];
 
 function resolveActive(component: string): string {
-    if (component === 'dashboard') return 'dashboard';
-    if (component.startsWith('vods/')) return 'library';
-    if (component.startsWith('players/')) return 'players';
-    if (component.startsWith('sessions/')) return 'sessions';
+    if (component === 'dashboard') {
+        return 'dashboard';
+    }
+
+    if (component.startsWith('vods/')) {
+        return 'library';
+    }
+
+    if (component.startsWith('players/')) {
+        return 'players';
+    }
+
+    if (component.startsWith('sessions/')) {
+        return 'sessions';
+    }
+
     return '';
 }
 
@@ -68,7 +100,7 @@ export function StudioNav() {
                 </span>
             </Link>
 
-            <div className="flex gap-0.5 rounded-xl border border-white/[0.08] bg-[#15131b] p-1 ml-2">
+            <div className="ml-2 flex gap-0.5 rounded-xl border border-white/[0.08] bg-[#15131b] p-1">
                 {tabs.map((t) => (
                     <Link
                         key={t.id}
@@ -91,14 +123,14 @@ export function StudioNav() {
                     <input
                         type="text"
                         placeholder="Search VODs, players…"
-                        className="h-9 w-56 rounded-xl border border-white/[0.08] bg-[#15131b] pl-9 pr-3 text-[13px] text-[#f4f1f7] placeholder:text-[#6f6a80] outline-none focus:border-[rgba(251,44,77,0.32)]"
+                        className="h-9 w-56 rounded-xl border border-white/[0.08] bg-[#15131b] pr-3 pl-9 text-[13px] text-[#f4f1f7] outline-none placeholder:text-[#6f6a80] focus:border-[rgba(251,44,77,0.32)]"
                     />
                 </div>
 
                 {/* Notifications */}
                 <DropdownMenu modal={false}>
                     <DropdownMenuTrigger asChild>
-                        <button className="grid size-9.5 place-items-center rounded-xl border border-white/[0.08] bg-[#15131b] text-[#a8a2b6] hover:text-[#f4f1f7] transition-colors">
+                        <button className="grid size-9.5 place-items-center rounded-xl border border-white/[0.08] bg-[#15131b] text-[#a8a2b6] transition-colors hover:text-[#f4f1f7]">
                             <Bell className="size-4" />
                         </button>
                     </DropdownMenuTrigger>
@@ -107,12 +139,16 @@ export function StudioNav() {
                         className="w-72 border-white/8 bg-surface text-[#f4f1f7] shadow-xl shadow-black/50"
                     >
                         <div className="px-3 py-2.5">
-                            <div className="text-[13px] font-semibold text-[#f4f1f7]">Notifications</div>
+                            <div className="text-[13px] font-semibold text-[#f4f1f7]">
+                                Notifications
+                            </div>
                         </div>
                         <DropdownMenuSeparator className="bg-white/6" />
                         <div className="flex flex-col items-center justify-center py-8 text-center">
-                            <Bell className="size-6 text-[#3d3749] mb-2" />
-                            <p className="text-[12.5px] text-[#6f6a80]">No notifications yet</p>
+                            <Bell className="mb-2 size-6 text-[#3d3749]" />
+                            <p className="text-[12.5px] text-[#6f6a80]">
+                                No notifications yet
+                            </p>
                         </div>
                     </DropdownMenuContent>
                 </DropdownMenu>
@@ -124,7 +160,9 @@ export function StudioNav() {
                             <span className="grid size-7 place-items-center rounded-full bg-gradient-to-br from-[#ff8094] to-[#fb2c4d] text-[11px] font-semibold text-white">
                                 {initials(user.name)}
                             </span>
-                            <span className="text-[13px] font-semibold text-[#f4f1f7]">{user.name}</span>
+                            <span className="text-[13px] font-semibold text-[#f4f1f7]">
+                                {user.name}
+                            </span>
                             <ChevronDown className="size-3.5 text-[#6f6a80]" />
                         </button>
                     </DropdownMenuTrigger>
@@ -133,11 +171,18 @@ export function StudioNav() {
                         className="min-w-52 border-white/8 bg-surface text-[#f4f1f7] shadow-xl shadow-black/50"
                     >
                         <div className="px-3 py-2.5">
-                            <div className="text-[13px] font-semibold text-[#f4f1f7]">{user.name}</div>
-                            <div className="mt-0.5 text-[11px] text-[#6f6a80]">{user.email}</div>
+                            <div className="text-[13px] font-semibold text-[#f4f1f7]">
+                                {user.name}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-[#6f6a80]">
+                                {user.email}
+                            </div>
                         </div>
                         <DropdownMenuSeparator className="bg-white/6" />
-                        <DropdownMenuItem asChild className="cursor-pointer gap-2 text-[12.5px] text-[#a8a2b6] focus:bg-white/6 focus:text-[#f4f1f7]">
+                        <DropdownMenuItem
+                            asChild
+                            className="cursor-pointer gap-2 text-[12.5px] text-[#a8a2b6] focus:bg-white/6 focus:text-[#f4f1f7]"
+                        >
                             <Link href="/settings/profile">
                                 <Settings className="size-3.5" />
                                 Settings

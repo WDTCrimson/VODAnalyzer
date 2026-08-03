@@ -30,6 +30,15 @@ use Illuminate\Support\Facades\Storage;
 ])]
 class Vod extends Model
 {
+    public const GAME_LEAGUE_OF_LEGENDS = 'league_of_legends';
+
+    public const GAME_VALORANT = 'valorant';
+
+    public const SUPPORTED_GAMES = [
+        self::GAME_LEAGUE_OF_LEGENDS,
+        self::GAME_VALORANT,
+    ];
+
     public const SOURCE_LOCAL = 'local';
 
     public const SOURCE_YOUTUBE_EMBED = 'youtube_embed';
