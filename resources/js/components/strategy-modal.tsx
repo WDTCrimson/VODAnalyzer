@@ -84,6 +84,22 @@ function rotateElements(
             };
         }
 
+        if (
+            element.type === 'ability' &&
+            element.shape === 'path-wall' &&
+            element.pathPoints
+        ) {
+            return {
+                ...element,
+                ...rotatePoint(element),
+                pathPoints: element.pathPoints.map((point) =>
+                    direction === 'clockwise'
+                        ? { x: -point.y, y: point.x }
+                        : { x: point.y, y: -point.x },
+                ),
+            };
+        }
+
         return { ...element, ...rotatePoint(element) };
     });
 }

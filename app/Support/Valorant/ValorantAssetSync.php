@@ -220,15 +220,193 @@ class ValorantAssetSync
         return $attackerSpawn['y'] <= 0.3 ? 180 : 0;
     }
 
-    /** @return array<string, int|float|string>|null */
+    /** @return array<string, mixed>|null */
     private function abilityOverlay(string $agentName, string $abilityName): ?array
     {
+        $smokeAreas = [
+            'Astra' => [
+                'Nebula  / Dissipate' => ['radius_meters' => 4.75, 'color' => '#7657d6', 'measurement_source' => 'riot-patch'],
+                'Nebula / Dissipate' => ['radius_meters' => 4.75, 'color' => '#7657d6', 'measurement_source' => 'riot-patch'],
+            ],
+            'Brimstone' => [
+                'Sky Smoke' => ['radius_meters' => 4.15, 'color' => '#6d7580', 'measurement_source' => 'riot-patch'],
+            ],
+            'Clove' => [
+                'Ruse' => ['radius_meters' => 4, 'color' => '#d56ba8', 'measurement_source' => 'game-files'],
+            ],
+            'Harbor' => [
+                'Cove' => ['radius_meters' => 4.75, 'color' => '#3d9fc4', 'measurement_source' => 'valoplant'],
+            ],
+            'Jett' => [
+                'Cloudburst' => ['radius_meters' => 3.35, 'color' => '#a7d8e8', 'measurement_source' => 'game-files'],
+            ],
+            'Omen' => [
+                'Dark Cover' => ['radius_meters' => 4, 'color' => '#55438f', 'measurement_source' => 'measured'],
+            ],
+            'Viper' => [
+                'Poison Cloud' => ['radius_meters' => 4.5, 'color' => '#4f9f60', 'measurement_source' => 'game-files'],
+            ],
+        ];
+        $smokeArea = $smokeAreas[$agentName][$abilityName] ?? null;
+
+        if ($smokeArea !== null) {
+            return [
+                'type' => 'area-circle',
+                ...$smokeArea,
+                'visual_variant' => 'smoke',
+            ];
+        }
+
+        $groundAreas = [
+            'Astra' => [
+                'Gravity Well' => ['radius_meters' => 4.75, 'color' => '#6748b5', 'visual_variant' => 'control', 'measurement_source' => 'riot-patch'],
+                'Nova Pulse' => ['radius_meters' => 4.75, 'color' => '#9272e8', 'visual_variant' => 'control', 'measurement_source' => 'riot-patch'],
+            ],
+            'Brimstone' => [
+                'Incendiary' => ['radius_meters' => 4.5, 'color' => '#ef5c2f', 'visual_variant' => 'hazard', 'measurement_source' => 'game-files'],
+            ],
+            'KAY/O' => [
+                'FRAG/ment' => ['radius_meters' => 4, 'inner_radius_meters' => 1, 'color' => '#e6533f', 'visual_variant' => 'hazard', 'measurement_source' => 'game-files'],
+            ],
+            'Killjoy' => [
+                'Nanoswarm' => ['radius_meters' => 4.5, 'color' => '#e2b52f', 'visual_variant' => 'hazard', 'measurement_source' => 'game-files'],
+            ],
+            'Phoenix' => [
+                'Hot Hands' => ['radius_meters' => 4.5, 'color' => '#ff7a2f', 'visual_variant' => 'hazard', 'measurement_source' => 'measured'],
+            ],
+            'Sage' => [
+                'Slow Orb' => ['radius_meters' => 6, 'color' => '#61c8d6', 'visual_variant' => 'control', 'measurement_source' => 'valoplant'],
+            ],
+            'Viper' => [
+                'Snake Bite' => ['radius_meters' => 4.5, 'color' => '#82b83f', 'visual_variant' => 'hazard', 'measurement_source' => 'riot-patch'],
+            ],
+        ];
+        $groundArea = $groundAreas[$agentName][$abilityName] ?? null;
+
+        if ($groundArea !== null) {
+            return [
+                'type' => 'area-circle',
+                ...$groundArea,
+            ];
+        }
+
+        if ($agentName === 'Phoenix' && $abilityName === 'Blaze') {
+            return [
+                'type' => 'path-wall',
+                'width_meters' => 1,
+                'min_length_meters' => 1,
+                'max_length_meters' => 21,
+            ];
+        }
+
+        if (
+            $agentName === 'Astra' &&
+            in_array($abilityName, ['Cosmic Divide', 'Astral Form / Cosmic Divide'], true)
+        ) {
+            return [
+                'type' => 'path-wall',
+                'width_meters' => 1,
+                'infinite_line' => true,
+            ];
+        }
+
         if ($agentName === 'Breach' && $abilityName === 'Rolling Thunder') {
             return [
                 'type' => 'directional-rectangle',
                 'width_meters' => 18,
-                'length_meters' => 38,
+                'length_meters' => 32,
                 'pivot' => 'start',
+            ];
+        }
+
+        if ($agentName === 'Breach' && $abilityName === 'Fault Line') {
+            return [
+                'type' => 'directional-rectangle',
+                'width_meters' => 8,
+                'length_meters' => 56,
+                'min_length_meters' => 8,
+                'max_length_meters' => 56,
+                'start_offset_meters' => 8,
+                'adjustable_length' => true,
+                'pivot' => 'start',
+            ];
+        }
+
+        $directionalAreas = [
+            'Breach' => [
+                'Aftershock' => ['width_meters' => 6, 'length_meters' => 10],
+            ],
+            'Deadlock' => [
+                'Sonic Sensor' => ['width_meters' => 8, 'length_meters' => 9],
+            ],
+            'Fade' => [
+                'Nightfall' => ['width_meters' => 20, 'length_meters' => 40],
+            ],
+            'Iso' => [
+                'Kill Contract' => ['width_meters' => 15, 'length_meters' => 36],
+            ],
+            'Neon' => [
+                'Fast Lane' => [
+                    'width_meters' => 3.5,
+                    'length_meters' => 46.5,
+                    'min_length_meters' => 1.5,
+                    'max_length_meters' => 46.5,
+                    'start_offset_meters' => -1.5,
+                    'adjustable_length' => true,
+                    'visual_variant' => 'parallel-walls',
+                ],
+            ],
+            'Omen' => [
+                'Paranoia' => ['width_meters' => 8.6, 'length_meters' => 25],
+            ],
+            'Sova' => [
+                "Hunter's Fury" => ['width_meters' => 3.52, 'length_meters' => 66],
+            ],
+            'Sage' => [
+                'Barrier Orb' => [
+                    'width_meters' => 1.5,
+                    'length_meters' => 10.4,
+                    'segments' => 4,
+                    'visual_variant' => 'wall',
+                    'pivot' => 'center',
+                ],
+            ],
+            'Tejo' => [
+                'Armageddon' => ['width_meters' => 12, 'length_meters' => 32, 'segments' => 16],
+            ],
+            'Viper' => [
+                'Toxic Screen' => [
+                    'width_meters' => 1,
+                    'length_meters' => 60,
+                    'min_length_meters' => 2,
+                    'max_length_meters' => 60,
+                    'adjustable_length' => true,
+                    'segments' => 30,
+                    'visual_variant' => 'wall',
+                ],
+            ],
+            'Vyse' => [
+                'Shear' => [
+                    'width_meters' => 1,
+                    'length_meters' => 12,
+                    'min_length_meters' => 1,
+                    'max_length_meters' => 12,
+                    'adjustable_length' => true,
+                    'visual_variant' => 'wall',
+                ],
+            ],
+            'Waylay' => [
+                'Convergent Paths' => ['width_meters' => 13.5, 'length_meters' => 36],
+            ],
+        ];
+
+        $directionalArea = $directionalAreas[$agentName][$abilityName] ?? null;
+
+        if ($directionalArea !== null) {
+            return [
+                'type' => 'directional-rectangle',
+                ...$directionalArea,
+                'pivot' => $directionalArea['pivot'] ?? 'start',
             ];
         }
 
@@ -243,9 +421,6 @@ class ValorantAssetSync
             ],
             'Cypher' => [
                 'Cyber Cage' => 0.042,
-            ],
-            'Deadlock' => [
-                'Sonic Sensor' => 0.097,
             ],
             'Fade' => [
                 'Seize' => 0.078,

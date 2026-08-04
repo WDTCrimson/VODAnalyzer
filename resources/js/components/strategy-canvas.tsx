@@ -45,12 +45,33 @@ export type StrategyElement =
           x: number;
           y: number;
           imageUrl: string;
-          shape?: 'directional-rectangle' | 'range-circle';
+          shape?:
+              | 'directional-rectangle'
+              | 'range-circle'
+              | 'area-circle'
+              | 'path-wall';
           rotation?: number;
           widthMeters?: number;
           lengthMeters?: number;
+          minLengthMeters?: number;
+          maxLengthMeters?: number;
+          startOffsetMeters?: number;
+          adjustableLength?: boolean;
+          segments?: number;
+          visualVariant?: 'wall' | 'parallel-walls';
           diameterNormalized?: number;
-          pivot?: 'start';
+          radiusMeters?: number;
+          innerRadiusMeters?: number;
+          overlayColor?: string;
+          areaVariant?: 'smoke' | 'hazard' | 'control';
+          measurementSource?:
+              | 'riot-patch'
+              | 'game-files'
+              | 'valoplant'
+              | 'measured';
+          pivot?: 'start' | 'center';
+          pathPoints?: Array<{ x: number; y: number }>;
+          infiniteLine?: boolean;
       }
     | {
           type: 'ward';
@@ -159,6 +180,68 @@ function abilityOverlay(asset: GameAsset) {
     if (
         typeof overlay === 'object' &&
         overlay !== null &&
+        (overlay as Record<string, unknown>).type === 'area-circle' &&
+        typeof (overlay as Record<string, unknown>).radius_meters === 'number'
+    ) {
+        const areaOverlay = overlay as Record<string, unknown>;
+
+        return {
+            shape: 'area-circle' as const,
+            radiusMeters: areaOverlay.radius_meters as number,
+            innerRadiusMeters:
+                typeof areaOverlay.inner_radius_meters === 'number'
+                    ? areaOverlay.inner_radius_meters
+                    : undefined,
+            overlayColor:
+                typeof areaOverlay.color === 'string'
+                    ? areaOverlay.color
+                    : '#8da2b8',
+            areaVariant:
+                areaOverlay.visual_variant === 'hazard'
+                    ? ('hazard' as const)
+                    : areaOverlay.visual_variant === 'control'
+                      ? ('control' as const)
+                      : ('smoke' as const),
+            measurementSource:
+                areaOverlay.measurement_source === 'riot-patch' ||
+                areaOverlay.measurement_source === 'game-files' ||
+                areaOverlay.measurement_source === 'valoplant' ||
+                areaOverlay.measurement_source === 'measured'
+                    ? (areaOverlay.measurement_source as
+                          | 'riot-patch'
+                          | 'game-files'
+                          | 'valoplant'
+                          | 'measured')
+                    : undefined,
+        };
+    }
+
+    if (
+        typeof overlay === 'object' &&
+        overlay !== null &&
+        (overlay as Record<string, unknown>).type === 'path-wall' &&
+        typeof (overlay as Record<string, unknown>).width_meters === 'number'
+    ) {
+        const pathOverlay = overlay as Record<string, unknown>;
+
+        return {
+            shape: 'path-wall' as const,
+            widthMeters: pathOverlay.width_meters as number,
+            maxLengthMeters:
+                typeof pathOverlay.max_length_meters === 'number'
+                    ? pathOverlay.max_length_meters
+                    : undefined,
+            minLengthMeters:
+                typeof pathOverlay.min_length_meters === 'number'
+                    ? pathOverlay.min_length_meters
+                    : undefined,
+            infiniteLine: pathOverlay.infinite_line === true,
+        };
+    }
+
+    if (
+        typeof overlay === 'object' &&
+        overlay !== null &&
         (overlay as Record<string, unknown>).type === 'range-circle' &&
         typeof (overlay as Record<string, unknown>).diameter_normalized ===
             'number'
@@ -177,12 +260,41 @@ function abilityOverlay(asset: GameAsset) {
         typeof (overlay as Record<string, unknown>).width_meters === 'number' &&
         typeof (overlay as Record<string, unknown>).length_meters === 'number'
     ) {
+        const directionalOverlay = overlay as Record<string, unknown>;
+        const maxLength =
+            typeof directionalOverlay.max_length_meters === 'number'
+                ? directionalOverlay.max_length_meters
+                : (directionalOverlay.length_meters as number);
+
         return {
             shape: 'directional-rectangle' as const,
             rotation: 0,
             widthMeters: (overlay as Record<string, number>).width_meters,
-            lengthMeters: (overlay as Record<string, number>).length_meters,
-            pivot: 'start' as const,
+            lengthMeters: maxLength,
+            minLengthMeters:
+                typeof directionalOverlay.min_length_meters === 'number'
+                    ? directionalOverlay.min_length_meters
+                    : undefined,
+            maxLengthMeters: maxLength,
+            startOffsetMeters:
+                typeof directionalOverlay.start_offset_meters === 'number'
+                    ? directionalOverlay.start_offset_meters
+                    : undefined,
+            adjustableLength: directionalOverlay.adjustable_length === true,
+            segments:
+                typeof directionalOverlay.segments === 'number'
+                    ? directionalOverlay.segments
+                    : undefined,
+            visualVariant:
+                directionalOverlay.visual_variant === 'wall'
+                    ? ('wall' as const)
+                    : directionalOverlay.visual_variant === 'parallel-walls'
+                      ? ('parallel-walls' as const)
+                      : undefined,
+            pivot:
+                directionalOverlay.pivot === 'center'
+                    ? ('center' as const)
+                    : ('start' as const),
         };
     }
 
@@ -194,12 +306,224 @@ function abilityOverlay(asset: GameAsset) {
             shape: 'directional-rectangle' as const,
             rotation: 0,
             widthMeters: 18,
-            lengthMeters: 38,
+            lengthMeters: 32,
             pivot: 'start' as const,
         };
     }
 
     return {};
+}
+
+type AbilityElement = Extract<StrategyElement, { type: 'ability' }>;
+type Point = { x: number; y: number };
+
+function absolutePathPoints(ability: AbilityElement) {
+    return (ability.pathPoints ?? []).map((point) => ({
+        x: ability.x + point.x,
+        y: ability.y + point.y,
+    }));
+}
+
+function quadraticPathPoints(points: Point[], steps = 32) {
+    if (points.length < 3) {
+        return points;
+    }
+
+    const [start, control, end] = points;
+
+    return Array.from({ length: steps + 1 }, (_, index) => {
+        const t = index / steps;
+        const inverse = 1 - t;
+
+        return {
+            x:
+                inverse * inverse * start.x +
+                2 * inverse * t * control.x +
+                t * t * end.x,
+            y:
+                inverse * inverse * start.y +
+                2 * inverse * t * control.y +
+                t * t * end.y,
+        };
+    });
+}
+
+function extendedLinePoints(points: Point[]) {
+    if (points.length < 2) {
+        return points;
+    }
+
+    const [start, directionPoint] = points;
+    const dx = directionPoint.x - start.x;
+    const dy = directionPoint.y - start.y;
+    const magnitude = Math.hypot(dx, dy) || 1;
+    const unitX = dx / magnitude;
+    const unitY = dy / magnitude;
+
+    return [
+        { x: start.x - unitX * 2, y: start.y - unitY * 2 },
+        { x: start.x + unitX * 2, y: start.y + unitY * 2 },
+    ];
+}
+
+function pathWallRenderPoints(ability: AbilityElement) {
+    const points = absolutePathPoints(ability);
+
+    return ability.infiniteLine
+        ? extendedLinePoints(points)
+        : quadraticPathPoints(points);
+}
+
+function pathLengthMeters(points: Point[], mapScale: MapMetersToNormalized) {
+    return points.slice(1).reduce((length, point, index) => {
+        const previous = points[index];
+
+        return (
+            length +
+            Math.hypot(
+                (point.x - previous.x) / mapScale.x,
+                (point.y - previous.y) / mapScale.y,
+            )
+        );
+    }, 0);
+}
+
+function constrainCurvedPathPoint(
+    points: Point[],
+    index: number,
+    candidate: Point,
+    maxLengthMeters: number,
+    mapScale: MapMetersToNormalized,
+) {
+    const attempted = points.map((point, pointIndex) =>
+        pointIndex === index ? candidate : point,
+    );
+
+    if (
+        pathLengthMeters(quadraticPathPoints(attempted, 64), mapScale) <=
+        maxLengthMeters
+    ) {
+        return attempted;
+    }
+
+    if (index === 1 && points.length >= 3) {
+        const origin = points[0];
+        const endpoint = points[2];
+        let minimum = 0;
+        let maximum = 1;
+        let constrainedEndpoint = origin;
+
+        for (let iteration = 0; iteration < 24; iteration += 1) {
+            const amount = (minimum + maximum) / 2;
+            const trialEndpoint = {
+                x: origin.x + (endpoint.x - origin.x) * amount,
+                y: origin.y + (endpoint.y - origin.y) * amount,
+            };
+            const trial = [origin, candidate, trialEndpoint];
+
+            if (
+                pathLengthMeters(quadraticPathPoints(trial, 64), mapScale) <=
+                maxLengthMeters
+            ) {
+                minimum = amount;
+                constrainedEndpoint = trialEndpoint;
+            } else {
+                maximum = amount;
+            }
+        }
+
+        if (minimum > 0) {
+            return [origin, candidate, constrainedEndpoint];
+        }
+    }
+
+    const origin = points[0];
+    let minimum = 0;
+    let maximum = 1;
+    let constrained = origin;
+
+    for (let iteration = 0; iteration < 24; iteration += 1) {
+        const amount = (minimum + maximum) / 2;
+        const interpolated = {
+            x: origin.x + (candidate.x - origin.x) * amount,
+            y: origin.y + (candidate.y - origin.y) * amount,
+        };
+        const trial = points.map((point, pointIndex) =>
+            pointIndex === index ? interpolated : point,
+        );
+
+        if (
+            pathLengthMeters(quadraticPathPoints(trial, 64), mapScale) <=
+            maxLengthMeters
+        ) {
+            minimum = amount;
+            constrained = interpolated;
+        } else {
+            maximum = amount;
+        }
+    }
+
+    return points.map((point, pointIndex) =>
+        pointIndex === index ? constrained : point,
+    );
+}
+
+function enforceMinimumCurvedPathLength(
+    points: Point[],
+    previousPoints: Point[],
+    minLengthMeters: number,
+    mapScale: MapMetersToNormalized,
+) {
+    if (
+        points.length < 3 ||
+        pathLengthMeters(quadraticPathPoints(points, 64), mapScale) >=
+            minLengthMeters
+    ) {
+        return points;
+    }
+
+    const origin = points[0];
+    const endpoint = points[2];
+    const previousEndpoint = previousPoints[2] ?? origin;
+    let dxMeters = (endpoint.x - origin.x) / mapScale.x;
+    let dyMeters = (endpoint.y - origin.y) / mapScale.y;
+    let magnitude = Math.hypot(dxMeters, dyMeters);
+
+    if (!magnitude) {
+        dxMeters = (previousEndpoint.x - origin.x) / mapScale.x;
+        dyMeters = (previousEndpoint.y - origin.y) / mapScale.y;
+        magnitude = Math.hypot(dxMeters, dyMeters) || 1;
+    }
+
+    return [
+        origin,
+        points[1],
+        {
+            x: origin.x + (dxMeters / magnitude) * minLengthMeters * mapScale.x,
+            y: origin.y + (dyMeters / magnitude) * minLengthMeters * mapScale.y,
+        },
+    ];
+}
+
+function distanceToSegment(point: Point, start: Point, end: Point) {
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const denominator = dx * dx + dy * dy;
+    const amount = denominator
+        ? Math.max(
+              0,
+              Math.min(
+                  1,
+                  ((point.x - start.x) * dx + (point.y - start.y) * dy) /
+                      denominator,
+              ),
+          )
+        : 0;
+
+    return Math.hypot(
+        point.x - (start.x + amount * dx),
+        point.y - (start.y + amount * dy),
+    );
 }
 
 function directionalAbilityCenter(
@@ -212,10 +536,25 @@ function directionalAbilityCenter(
 
     const angle = (((ability.rotation ?? 0) - 90) * Math.PI) / 180;
     const halfLength = (ability.lengthMeters ?? 0) * 0.5;
+    const centerDistance = (ability.startOffsetMeters ?? 0) + halfLength;
 
     return {
-        x: ability.x + Math.cos(angle) * halfLength * mapScale.x,
-        y: ability.y + Math.sin(angle) * halfLength * mapScale.y,
+        x: ability.x + Math.cos(angle) * centerDistance * mapScale.x,
+        y: ability.y + Math.sin(angle) * centerDistance * mapScale.y,
+    };
+}
+
+function abilityEndpoint(
+    ability: Extract<StrategyElement, { type: 'ability' }>,
+    mapScale: MapMetersToNormalized,
+) {
+    const angle = (((ability.rotation ?? 0) - 90) * Math.PI) / 180;
+    const distance =
+        (ability.startOffsetMeters ?? 0) + (ability.lengthMeters ?? 0);
+
+    return {
+        x: ability.x + Math.cos(angle) * distance * mapScale.x,
+        y: ability.y + Math.sin(angle) * distance * mapScale.y,
     };
 }
 
@@ -223,7 +562,7 @@ function abilityControlPoint(
     ability: Extract<StrategyElement, { type: 'ability' }>,
     mapScale: MapMetersToNormalized,
 ) {
-    if (ability.pivot === 'start') {
+    if (ability.pivot === 'start' || ability.pivot === 'center') {
         return { x: ability.x, y: ability.y };
     }
 
@@ -288,6 +627,11 @@ export default function StrategyCanvas({
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [draggingId, setDraggingId] = useState<string | null>(null);
     const [rotatingId, setRotatingId] = useState<string | null>(null);
+    const [resizingId, setResizingId] = useState<string | null>(null);
+    const [editingPathPoint, setEditingPathPoint] = useState<{
+        id: string;
+        index: number;
+    } | null>(null);
     const [activeStroke, setActiveStroke] = useState<Array<{
         x: number;
         y: number;
@@ -399,6 +743,33 @@ export default function StrategyCanvas({
 
         const id = uid();
 
+        const overlay = abilityOverlay(ability);
+        const pathPoints =
+            overlay.shape === 'path-wall'
+                ? overlay.infiniteLine
+                    ? [
+                          { x: 0, y: 0 },
+                          { x: 0, y: -0.12 },
+                      ]
+                    : [
+                          { x: 0, y: 0 },
+                          {
+                              x: 0,
+                              y:
+                                  -(
+                                      (overlay.maxLengthMeters ?? 21) *
+                                      mapMetersToNormalized.y
+                                  ) / 2,
+                          },
+                          {
+                              x: 0,
+                              y:
+                                  -(overlay.maxLengthMeters ?? 21) *
+                                  mapMetersToNormalized.y,
+                          },
+                      ]
+                : undefined;
+
         commit([
             ...elementsRef.current,
             {
@@ -408,7 +779,8 @@ export default function StrategyCanvas({
                 x: point.x,
                 y: point.y,
                 imageUrl: ability.image_url ?? '',
-                ...abilityOverlay(ability),
+                ...overlay,
+                ...(pathPoints ? { pathPoints } : {}),
             },
         ]);
         setSelectedId(id);
@@ -430,6 +802,43 @@ export default function StrategyCanvas({
                                 point.y - strokePoint.y,
                             ) < 0.02,
                     ),
+                );
+            }
+
+            if (
+                element.type === 'ability' &&
+                element.shape === 'path-wall' &&
+                element.pathPoints
+            ) {
+                const points = pathWallRenderPoints(element);
+                const hitWidth = Math.max(
+                    0.015,
+                    ((element.widthMeters ?? 1) *
+                        (mapMetersToNormalized.x + mapMetersToNormalized.y)) /
+                        4,
+                );
+
+                return points
+                    .slice(1)
+                    .some(
+                        (end, index) =>
+                            distanceToSegment(point, points[index], end) <=
+                            hitWidth,
+                    );
+            }
+
+            if (
+                element.type === 'ability' &&
+                element.shape === 'area-circle' &&
+                element.radiusMeters
+            ) {
+                const radiusX = element.radiusMeters * mapMetersToNormalized.x;
+                const radiusY = element.radiusMeters * mapMetersToNormalized.y;
+
+                return (
+                    ((point.x - element.x) / radiusX) ** 2 +
+                        ((point.y - element.y) / radiusY) ** 2 <=
+                    1
                 );
             }
 
@@ -602,6 +1011,40 @@ export default function StrategyCanvas({
         }
 
         if (tool === 'icon' || tool === 'ability') {
+            const selectedPathAbility = elements.find(
+                (element) =>
+                    element.id === selectedId &&
+                    element.type === 'ability' &&
+                    element.shape === 'path-wall',
+            );
+
+            if (
+                selectedPathAbility?.type === 'ability' &&
+                selectedPathAbility.pathPoints
+            ) {
+                const pathPoints = absolutePathPoints(selectedPathAbility);
+                const handleIndex = pathPoints.findIndex(
+                    (point) =>
+                        Math.hypot(pt.x - point.x, pt.y - point.y) < 0.035,
+                );
+
+                if (handleIndex >= 0) {
+                    if (handleIndex === 0) {
+                        setDraggingId(selectedPathAbility.id);
+                    } else {
+                        setEditingPathPoint({
+                            id: selectedPathAbility.id,
+                            index: handleIndex,
+                        });
+                    }
+
+                    hasDraggedRef.current = false;
+                    e.currentTarget.setPointerCapture(e.pointerId);
+
+                    return;
+                }
+            }
+
             const selectedAbility = elements.find(
                 (element) =>
                     element.id === selectedId &&
@@ -620,7 +1063,10 @@ export default function StrategyCanvas({
                 );
 
                 if (controlDistance < 0.035) {
-                    if (selectedAbility.pivot === 'start') {
+                    if (
+                        selectedAbility.pivot === 'start' ||
+                        selectedAbility.pivot === 'center'
+                    ) {
                         setDraggingId(selectedAbility.id);
                     } else {
                         setRotatingId(selectedAbility.id);
@@ -630,6 +1076,25 @@ export default function StrategyCanvas({
                     e.currentTarget.setPointerCapture(e.pointerId);
 
                     return;
+                }
+
+                if (selectedAbility.adjustableLength) {
+                    const endpoint = abilityEndpoint(
+                        selectedAbility,
+                        mapMetersToNormalized,
+                    );
+                    const endpointDistance = Math.hypot(
+                        pt.x - endpoint.x,
+                        pt.y - endpoint.y,
+                    );
+
+                    if (endpointDistance < 0.035) {
+                        setResizingId(selectedAbility.id);
+                        hasDraggedRef.current = false;
+                        e.currentTarget.setPointerCapture(e.pointerId);
+
+                        return;
+                    }
                 }
             }
 
@@ -641,7 +1106,7 @@ export default function StrategyCanvas({
                 if (
                     clicked.type === 'ability' &&
                     clicked.shape === 'directional-rectangle' &&
-                    clicked.pivot === 'start'
+                    (clicked.pivot === 'start' || clicked.pivot === 'center')
                 ) {
                     setRotatingId(clicked.id);
                     hasDraggedRef.current = false;
@@ -766,6 +1231,121 @@ export default function StrategyCanvas({
                 return;
             }
 
+            if (resizingId) {
+                const point = normalizePoint(
+                    contentRef.current,
+                    e.clientX,
+                    e.clientY,
+                );
+                setElements((previous) => {
+                    const next = previous.map((element) => {
+                        if (
+                            element.id !== resizingId ||
+                            element.type !== 'ability' ||
+                            element.shape !== 'directional-rectangle' ||
+                            !element.adjustableLength
+                        ) {
+                            return element;
+                        }
+
+                        const angle =
+                            (((element.rotation ?? 0) - 90) * Math.PI) / 180;
+                        const distanceAlongHeading =
+                            ((point.x - element.x) / mapMetersToNormalized.x) *
+                                Math.cos(angle) +
+                            ((point.y - element.y) / mapMetersToNormalized.y) *
+                                Math.sin(angle) -
+                            (element.startOffsetMeters ?? 0);
+                        const minimum = element.minLengthMeters ?? 0;
+                        const maximum =
+                            element.maxLengthMeters ??
+                            element.lengthMeters ??
+                            minimum;
+                        const lengthMeters = Math.max(
+                            minimum,
+                            Math.min(maximum, distanceAlongHeading),
+                        );
+
+                        return { ...element, lengthMeters };
+                    });
+
+                    elementsRef.current = next;
+                    hasDraggedRef.current = true;
+
+                    return next;
+                });
+
+                return;
+            }
+
+            if (editingPathPoint) {
+                const point = normalizePoint(
+                    contentRef.current,
+                    e.clientX,
+                    e.clientY,
+                );
+                setElements((previous) => {
+                    const next = previous.map((element) => {
+                        if (
+                            element.id !== editingPathPoint.id ||
+                            element.type !== 'ability' ||
+                            element.shape !== 'path-wall' ||
+                            !element.pathPoints
+                        ) {
+                            return element;
+                        }
+
+                        const rawCandidate = {
+                            x: point.x - element.x,
+                            y: point.y - element.y,
+                        };
+                        const candidate =
+                            element.infiniteLine &&
+                            Math.hypot(rawCandidate.x, rawCandidate.y) < 0.015
+                                ? element.pathPoints[editingPathPoint.index]
+                                : rawCandidate;
+                        let pathPoints =
+                            element.maxLengthMeters && !element.infiniteLine
+                                ? constrainCurvedPathPoint(
+                                      element.pathPoints,
+                                      editingPathPoint.index,
+                                      candidate,
+                                      element.maxLengthMeters,
+                                      mapMetersToNormalized,
+                                  )
+                                : element.pathPoints.map(
+                                      (pathPoint, pointIndex) =>
+                                          pointIndex === editingPathPoint.index
+                                              ? candidate
+                                              : pathPoint,
+                                  );
+
+                        if (
+                            element.minLengthMeters &&
+                            !element.infiniteLine &&
+                            editingPathPoint.index ===
+                                element.pathPoints.length - 1
+                        ) {
+                            pathPoints = enforceMinimumCurvedPathLength(
+                                pathPoints,
+                                element.pathPoints,
+                                element.minLengthMeters,
+                                mapMetersToNormalized,
+                            );
+                        }
+
+                        return { ...element, pathPoints };
+                    });
+
+                    elementsRef.current = next;
+                    hasDraggedRef.current = true;
+
+                    return next;
+                });
+
+                return;
+            }
+
             if (!draggingId) {
                 return;
             }
@@ -784,7 +1364,15 @@ export default function StrategyCanvas({
                 return next;
             });
         },
-        [tool, draggingId, rotatingId, isPanning],
+        [
+            tool,
+            draggingId,
+            rotatingId,
+            resizingId,
+            editingPathPoint,
+            isPanning,
+            mapMetersToNormalized,
+        ],
     );
 
     const handlePointerUp = useCallback(
@@ -831,12 +1419,17 @@ export default function StrategyCanvas({
                 return;
             }
 
-            if ((draggingId || rotatingId) && hasDraggedRef.current) {
+            if (
+                (draggingId || rotatingId || resizingId || editingPathPoint) &&
+                hasDraggedRef.current
+            ) {
                 commit([...elementsRef.current]);
             }
 
             setDraggingId(null);
             setRotatingId(null);
+            setResizingId(null);
+            setEditingPathPoint(null);
             hasDraggedRef.current = false;
 
             try {
@@ -845,7 +1438,16 @@ export default function StrategyCanvas({
                 /* pointer may not be captured */
             }
         },
-        [tool, draggingId, rotatingId, drawColor, drawWidth, isPanning],
+        [
+            tool,
+            draggingId,
+            rotatingId,
+            resizingId,
+            editingPathPoint,
+            drawColor,
+            drawWidth,
+            isPanning,
+        ],
     );
 
     function handleDoubleClick(e: React.MouseEvent) {
@@ -1572,6 +2174,62 @@ export default function StrategyCanvas({
                                         ));
                                     }
 
+                                    if (
+                                        el.type === 'ability' &&
+                                        el.shape === 'path-wall' &&
+                                        el.pathPoints
+                                    ) {
+                                        const points = pathWallRenderPoints(el);
+                                        const strokeWidth =
+                                            (el.widthMeters ?? 1) *
+                                            ((mapMetersToNormalized.x +
+                                                mapMetersToNormalized.y) /
+                                                2) *
+                                            100;
+                                        const path = el.infiniteLine
+                                            ? `M ${points[0].x * 100} ${points[0].y * 100} L ${points[1].x * 100} ${points[1].y * 100}`
+                                            : `M ${points[0].x * 100} ${points[0].y * 100} Q ${(el.x + el.pathPoints[1].x) * 100} ${(el.y + el.pathPoints[1].y) * 100} ${points.at(-1)!.x * 100} ${points.at(-1)!.y * 100}`;
+
+                                        return (
+                                            <g key={el.id}>
+                                                <path
+                                                    d={path}
+                                                    fill="none"
+                                                    stroke={
+                                                        el.infiniteLine
+                                                            ? '#8358ff'
+                                                            : '#ff7a2f'
+                                                    }
+                                                    strokeWidth={strokeWidth}
+                                                    strokeLinecap="round"
+                                                    opacity={0.78}
+                                                    style={{
+                                                        filter:
+                                                            selectedId === el.id
+                                                                ? 'drop-shadow(0 0 4px white)'
+                                                                : el.infiniteLine
+                                                                  ? 'drop-shadow(0 0 4px #8358ff)'
+                                                                  : 'drop-shadow(0 0 3px #ff7a2f)',
+                                                    }}
+                                                />
+                                                <path
+                                                    d={path}
+                                                    fill="none"
+                                                    stroke="rgba(255,255,255,0.55)"
+                                                    strokeWidth={Math.max(
+                                                        0.18,
+                                                        strokeWidth * 0.12,
+                                                    )}
+                                                    strokeDasharray={
+                                                        el.infiniteLine
+                                                            ? '1.4 1.1'
+                                                            : undefined
+                                                    }
+                                                />
+                                            </g>
+                                        );
+                                    }
+
                                     return null;
                                 })}
 
@@ -1679,6 +2337,111 @@ export default function StrategyCanvas({
                                     const isSelected = selectedId === el.id;
 
                                     if (
+                                        el.shape === 'path-wall' &&
+                                        el.pathPoints
+                                    ) {
+                                        const handles = absolutePathPoints(el);
+
+                                        return (
+                                            <div
+                                                key={el.id}
+                                                className="contents"
+                                            >
+                                                {isSelected &&
+                                                    handles.map(
+                                                        (handle, index) => (
+                                                            <span
+                                                                key={index}
+                                                                className={cn(
+                                                                    'pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2 border-2 border-[#15131b] shadow-lg',
+                                                                    index === 0
+                                                                        ? 'size-3 rounded-full bg-white'
+                                                                        : index ===
+                                                                            handles.length -
+                                                                                1
+                                                                          ? 'size-4 rounded-sm bg-[#fb2c4d]'
+                                                                          : 'size-3.5 rotate-45 rounded-sm bg-[#f4d35e]',
+                                                                )}
+                                                                style={{
+                                                                    left: `${handle.x * 100}%`,
+                                                                    top: `${handle.y * 100}%`,
+                                                                }}
+                                                            />
+                                                        ),
+                                                    )}
+                                            </div>
+                                        );
+                                    }
+
+                                    if (
+                                        el.shape === 'area-circle' &&
+                                        el.radiusMeters
+                                    ) {
+                                        const color =
+                                            el.overlayColor ?? '#8da2b8';
+                                        const background =
+                                            el.areaVariant === 'hazard'
+                                                ? `repeating-radial-gradient(ellipse at center, ${color}b8 0 9%, ${color}70 10% 18%, ${color}b8 19% 27%)`
+                                                : el.areaVariant === 'control'
+                                                  ? `radial-gradient(ellipse at center, ${color}55 0 32%, ${color}9c 68%, ${color}d0 100%)`
+                                                  : `radial-gradient(ellipse at 38% 35%, ${color}99 0%, ${color}70 42%, ${color}b8 72%, ${color}e0 100%)`;
+
+                                        return (
+                                            <div
+                                                key={el.id}
+                                                className={cn(
+                                                    'pointer-events-none absolute z-[1] -translate-x-1/2 -translate-y-1/2 rounded-full border-2',
+                                                    isSelected
+                                                        ? 'border-white/95'
+                                                        : 'border-white/45',
+                                                )}
+                                                style={{
+                                                    left: `${el.x * 100}%`,
+                                                    top: `${el.y * 100}%`,
+                                                    width: `${el.radiusMeters * mapMetersToNormalized.x * 200}%`,
+                                                    height: `${el.radiusMeters * mapMetersToNormalized.y * 200}%`,
+                                                    background,
+                                                    borderStyle:
+                                                        el.areaVariant ===
+                                                        'control'
+                                                            ? 'dashed'
+                                                            : 'solid',
+                                                    boxShadow: isSelected
+                                                        ? `0 0 12px ${color}, inset 0 0 12px rgba(255,255,255,0.18)`
+                                                        : `0 0 7px ${color}80, inset 0 0 10px rgba(255,255,255,0.12)`,
+                                                }}
+                                            >
+                                                {el.innerRadiusMeters && (
+                                                    <span
+                                                        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed border-white/80 bg-white/10"
+                                                        style={{
+                                                            width: `${(el.innerRadiusMeters / el.radiusMeters) * 100}%`,
+                                                            height: `${(el.innerRadiusMeters / el.radiusMeters) * 100}%`,
+                                                        }}
+                                                    />
+                                                )}
+                                                <span className="absolute top-1/2 left-1/2 grid size-[25%] min-h-5 min-w-5 -translate-x-1/2 -translate-y-1/2 place-items-center overflow-hidden rounded-full border border-white/75 bg-[#15131b] shadow-md">
+                                                    {el.imageUrl && (
+                                                        <img
+                                                            src={el.imageUrl}
+                                                            alt=""
+                                                            className="size-full object-cover"
+                                                            draggable={false}
+                                                        />
+                                                    )}
+                                                </span>
+                                                {isSelected && (
+                                                    <span className="absolute top-full left-1/2 mt-1 -translate-x-1/2 rounded bg-black/80 px-1.5 py-0.5 text-[8px] leading-none font-semibold whitespace-nowrap text-white shadow">
+                                                        {el.innerRadiusMeters
+                                                            ? `${el.innerRadiusMeters}m / ${el.radiusMeters}m`
+                                                            : `r ${el.radiusMeters}m`}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        );
+                                    }
+
+                                    if (
                                         el.shape === 'directional-rectangle' &&
                                         el.widthMeters &&
                                         el.lengthMeters
@@ -1692,15 +2455,65 @@ export default function StrategyCanvas({
                                                 el,
                                                 mapMetersToNormalized,
                                             );
+                                        const endpoint = abilityEndpoint(
+                                            el,
+                                            mapMetersToNormalized,
+                                        );
+                                        const startOffset =
+                                            el.startOffsetMeters ?? 0;
+                                        const heading =
+                                            (((el.rotation ?? 0) - 90) *
+                                                Math.PI) /
+                                            180;
+                                        const gapCenter = {
+                                            x:
+                                                el.x +
+                                                Math.cos(heading) *
+                                                    startOffset *
+                                                    0.5 *
+                                                    mapMetersToNormalized.x,
+                                            y:
+                                                el.y +
+                                                Math.sin(heading) *
+                                                    startOffset *
+                                                    0.5 *
+                                                    mapMetersToNormalized.y,
+                                        };
+                                        const segmentedBackground =
+                                            el.segments && el.segments > 1
+                                                ? `repeating-linear-gradient(to bottom, rgba(215,181,62,0.78) 0, rgba(215,181,62,0.78) calc(${100 / el.segments}% - 1px), rgba(255,255,255,0.5) calc(${100 / el.segments}% - 1px), rgba(255,255,255,0.5) ${100 / el.segments}%)`
+                                                : undefined;
+                                        const wallBackground =
+                                            el.visualVariant ===
+                                            'parallel-walls'
+                                                ? 'linear-gradient(to right, rgba(41,194,255,0.9) 0 9%, transparent 9% 91%, rgba(41,194,255,0.9) 91% 100%)'
+                                                : el.visualVariant === 'wall'
+                                                  ? 'linear-gradient(to right, transparent 0 25%, rgba(65,215,160,0.9) 42% 58%, transparent 75% 100%)'
+                                                  : undefined;
 
                                         return (
                                             <div
                                                 key={el.id}
                                                 className="contents"
                                             >
+                                                {startOffset > 0 && (
+                                                    <div
+                                                        className="pointer-events-none absolute z-[1] w-0 border-l border-dashed border-white/55"
+                                                        style={{
+                                                            left: `${gapCenter.x * 100}%`,
+                                                            top: `${gapCenter.y * 100}%`,
+                                                            height: `${startOffset * mapMetersToNormalized.y * 100}%`,
+                                                            transform: `translate(-50%, -50%) rotate(${el.rotation ?? 0}deg)`,
+                                                            transformOrigin:
+                                                                'center center',
+                                                        }}
+                                                    />
+                                                )}
                                                 <div
                                                     className={cn(
-                                                        'pointer-events-none absolute z-[1] border bg-[#d7b53e]/55 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]',
+                                                        'pointer-events-none absolute z-[1] border shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]',
+                                                        !el.visualVariant &&
+                                                            'bg-[#d7b53e]/55',
                                                         isSelected
                                                             ? 'border-white/80'
                                                             : 'border-[#f4d35e]/70',
@@ -1710,6 +2523,9 @@ export default function StrategyCanvas({
                                                         top: `${center.y * 100}%`,
                                                         width: `${el.widthMeters * mapMetersToNormalized.x * 100}%`,
                                                         height: `${el.lengthMeters * mapMetersToNormalized.y * 100}%`,
+                                                        backgroundImage:
+                                                            segmentedBackground ??
+                                                            wallBackground,
                                                         transform: `translate(-50%, -50%) rotate(${el.rotation ?? 0}deg)`,
                                                         transformOrigin:
                                                             'center center',
@@ -1719,13 +2535,26 @@ export default function StrategyCanvas({
                                                     <span className="absolute top-1/2 left-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-white/50 bg-[#fb2c4d]/80" />
                                                 </div>
                                                 {isSelected && (
-                                                    <span
-                                                        className="pointer-events-none absolute z-20 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#15131b] bg-white shadow-lg"
-                                                        style={{
-                                                            left: `${controlPoint.x * 100}%`,
-                                                            top: `${controlPoint.y * 100}%`,
-                                                        }}
-                                                    />
+                                                    <>
+                                                        <span
+                                                            className="pointer-events-none absolute z-20 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#15131b] bg-white shadow-lg"
+                                                            style={{
+                                                                left: `${controlPoint.x * 100}%`,
+                                                                top: `${controlPoint.y * 100}%`,
+                                                            }}
+                                                        />
+                                                        {el.adjustableLength && (
+                                                            <span
+                                                                className="pointer-events-none absolute z-20 grid size-4 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-sm border-2 border-white bg-[#fb2c4d] shadow-lg"
+                                                                style={{
+                                                                    left: `${endpoint.x * 100}%`,
+                                                                    top: `${endpoint.y * 100}%`,
+                                                                }}
+                                                            >
+                                                                <span className="h-2 w-px bg-white/90" />
+                                                            </span>
+                                                        )}
+                                                    </>
                                                 )}
                                             </div>
                                         );
